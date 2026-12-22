@@ -1,11 +1,18 @@
 # Changelog
 
-## [0.4.6] - 2026-12-22
+## [0.5.0] - macOS · build 21
+
+- 发布 Apple Silicon 与 Intel 通用包，包含下列 0.4.6 开发版的 macOS 改动。WorkBuddy 个人积分仍为试验功能。
+- Windows 仅提供开发源码，待 Windows 实机测试通过后再更新和发布。
+
+Universal macOS build including the macOS changes listed below. Windows updates and binaries are deferred until testing on Windows hardware passes.
+
+## [0.4.6] - 2026-12-22 (development)
 
 ### Added
 - Windows 11 (.NET 8 WPF) desktop edition under `windows/`:
   - Non-activating taskbar pill anchored beside the clock/system tray area, dynamically yielding space when tray or taskbar icons expand and hiding automatically when another application is fullscreen or the taskbar auto-hides.
-  - Full parity with macOS features including Codex App Server / JSONL / cache fallback, reset credits, Antigravity quota, DPAPI-encrypted WorkBuddy credits, optional AIhot public reset news, SAPI voice broadcast, notifications, and registry launch-at-login.
+  - Planned features pending Windows testing include Codex App Server / JSONL / cache fallback, reset credits, Antigravity quota, DPAPI-encrypted WorkBuddy credits, optional AIhot public reset news, SAPI voice broadcast, notifications, and registry launch-at-login.
 - Experimental WorkBuddy personal credits integration on macOS (Keychain) and Windows (DPAPI).
 - Diagnostic summary now includes Antigravity source/staleness and WorkBuddy state.
 

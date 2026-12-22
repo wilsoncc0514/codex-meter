@@ -13,13 +13,12 @@ Before disclosure, please include:
 
 Please avoid posting sensitive security details in public issues until we can review it.
 
-## Scope
+## Data access and network requests
 
-Codex 额度 starts the `codex app-server` executable bundled in ChatGPT.app and communicates with that local child process over standard input/output. It does not call provider HTTP endpoints directly.
+- Codex quota queries use the local App Server bundled with Codex.app or the legacy ChatGPT.app. Fallback reads quota fields from local session logs and the local cache. The meter does not send conversation content to a backend.
+- Antigravity queries use a loopback service. The local connection token stays in memory and is excluded from diagnostics.
+- WorkBuddy is optional and experimental. Connecting opens the WorkBuddy website and sends authenticated requests to Tencent at `copilot.tencent.com` for login, renewal and personal credits. The app stores its own credentials in macOS Keychain. Disconnect deletes the local entry.
+- Public reset news is off by default. Enabling it contacts `aihot.news` without account or quota data. The site can see ordinary connection metadata.
+- Windows source is pending testing on Windows hardware. Its DPAPI storage and other platform-specific behavior are outside this macOS release.
 
-When the live App Server lookup is unavailable, it reads only quota fields from local session logs in:
-
-- `~/.codex/sessions`
-- `~/.codex/archived_sessions`
-
-It does not collect or upload prompt content, replies, attachments, or auth credentials.
+Never include credentials, cookies, login URLs or raw session logs in reports.

@@ -1,8 +1,10 @@
 # Codex 额度 (Windows 11 / .NET 8 WPF)
 
-与 macOS 版功能对齐的 Windows 11 桌面端版本，基于 **.NET 8 WPF + Win32 / UI Automation + DWM** 构建。
+> **Windows 版待实机验证。** 当前仅提供开发源码。Windows 相关更新和安装包发布将在 Windows 实机测试通过后进行，暂不承诺系统兼容性或与 macOS 功能一致。
 
-## 核心特性
+本开发工程面向 Windows 11，基于 **.NET 8 WPF + Win32 / UI Automation + DWM** 构建。
+
+## 设计目标（待验证）
 
 - **桌面下方任务栏、时钟附近悬浮胶囊**：
   - 采用 `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST` 透明置顶悬浮窗，不抢夺输入焦点，不出现在 `Alt+Tab` 列表。

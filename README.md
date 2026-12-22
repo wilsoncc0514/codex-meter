@@ -4,18 +4,22 @@
 
 # Codex 额度 (Codex Meter)
 
-轻量、本地优先的 Codex / Antigravity / WorkBuddy 额度桌面监控工具，支持 **macOS 菜单栏（Swift 6）** 与 **Windows 11 任务栏悬浮胶囊（.NET 8 WPF）**。
+在 **macOS 菜单栏**查看 Codex 5 小时与周额度、Antigravity 模型额度和 WorkBuddy 个人积分（试验功能）。
+
+[下载 macOS 通用版及校验文件](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.5.0) · [更新记录](CHANGELOG.md)
 
 [![macOS](https://img.shields.io/badge/macOS-14%2B-blue)](#系统要求)
-[![Windows](https://img.shields.io/badge/Windows-11%20%2F%2010-0078D4)](#windows-11-桌面端)
+[![Windows](https://img.shields.io/badge/Windows-pending%20testing-grey)](#windows-11-桌面端)
 [![Swift](https://img.shields.io/badge/Swift-6.0-orange)](Package.swift)
 [![.NET](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4)](windows/CodexMeter.sln)
-[![Version](https://img.shields.io/badge/version-0.4.6%20build%2020-17a673)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/macOS-0.5.0%20build%2021-17a673)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 </div>
 
-这是由 [wilsoncc0514](https://github.com/wilsoncc0514) 维护的 **Codex 额度** 仓库。它通过官方 Codex 桌面端内置的 `codex app-server` 实时查询当前额度，并在菜单栏 / 任务栏直接显示最核心的状态：
+> **Windows 版待实机验证。** 当前仅提供开发源码。Windows 相关更新和安装包发布将在 Windows 实机测试通过后进行，暂不承诺系统兼容性或与 macOS 功能一致。
+
+这是由 [wilsoncc0514](https://github.com/wilsoncc0514) 维护的 **Codex 额度** 仓库。它通过官方 Codex 桌面端内置的 `codex app-server` 实时查询当前额度，并在菜单栏直接显示最核心的状态：
 
 ```text
 61% | 3h08m
@@ -27,7 +31,7 @@
 
 ## 目录
 
-- [近期更新](#046-更新)
+- [近期更新](#050-更新)
 - [界面预览](#界面预览)
 - [核心功能](#它能做什么)
 - [Windows 11 桌面端](#windows-11-桌面端)
@@ -41,15 +45,15 @@
 
 ---
 
-## 0.4.6 更新
+## 0.5.0 更新
+
+macOS 通用版支持 Apple Silicon 和 Intel。以下包含 0.4.6 开发期间的改动。
 
 - **Antigravity 本地额度监控与准确度修复**：
   - 读取 `~/.gemini/antigravity/daemon/*.json`（按修改时间优先探测存活服务），优先调用 `RetrieveUserQuotaSummary`，同时兼容顶层 `groups` 与包装结构，正确识别 proto3 零值省略的 `0%` 已耗尽窗口，并固定按「`5 小时` 在上、`周` 在下」展示。
   - 主接口不可用时跨活跃端点回退 `GetUserStatus` 并标注「降级（仅单模型）」，配合 60 秒轮询节流与瞬时失败缓存保留。
 - **WorkBuddy 积分监控（试验功能）**：
-  - 支持独立浏览器登录读取个人账户积分，凭据分别保存在 macOS 钥匙串与 Windows DPAPI 加密存储中；企业账户与到期时间尚待验证。
-- **Windows 11 桌面端（[.NET 8 WPF](windows/README.md)）**：
-  - 新增 `windows/` 独立桌面工程：在任务栏时钟附近显示悬浮胶囊，状态栏/任务栏按钮占位时自动往旁边让位，其他软件全屏时自动隐藏。
+  - 支持独立浏览器登录读取个人账户积分，凭据保存在 macOS 钥匙串中；企业账户与到期时间尚待验证。
 - **面板与可读性优化**：
   - 扩大面板高度以完整展示 Codex、重置卡、Antigravity 与 WorkBuddy 模块，优化数据来源、到期时间与公开消息可读性，修复空白设置窗口。
 
@@ -62,15 +66,17 @@
 
 ## 界面预览
 
-![Codex 额度面板预览](https://raw.githubusercontent.com/wilsoncc0514/codex-meter/main/docs/images/panel-preview.png?v=0.4.0)
+<img src="docs/images/panel-preview.png" width="388" alt="macOS 额度面板示例">
+
+上图使用演示数据，并加高预览以展示完整内容。实际面板可滚动。
 
 状态标签会跟随 5 小时剩余额度变色：
 
-![Codex 额度用量颜色状态](https://raw.githubusercontent.com/wilsoncc0514/codex-meter/main/docs/images/quota-states.svg?v=0.4.0)
+![Codex 额度用量颜色状态](docs/images/quota-states.svg)
 
 ## 它能做什么
 
-- **Codex 主额度与轮播**：在菜单栏 / 任务栏悬浮胶囊实时展示 `剩余百分比 | 恢复倒计时`，刷新后短时轮播周额度，并区分实时、延迟、过期与降级状态。
+- **Codex 主额度与轮播**：在菜单栏悬浮胶囊实时展示 `剩余百分比 | 恢复倒计时`，刷新后短时轮播周额度，并区分实时、延迟、过期与降级状态。
 - **使用限额重置卡**：在主面板直接展示 `rateLimitResetCredits` 的可用次数与逐张到期时间（本地时区），多张卡片可滚动查看；仅展示，不消耗重置卡。
 - **Antigravity 本地额度**：直接读取本机 Antigravity 守护进程额度汇总，按模型组展示 `5 小时`（上）与 `周`（下）剩余比例及恢复时间。
 - **WorkBuddy 积分（试验功能）**：可选通过独立网页登录查询个人账户积分余额与总量，支持一键断开并清除本地凭据。
@@ -80,21 +86,17 @@
 
 ## Windows 11 桌面端
 
-Windows 版本位于 [windows/](windows/README.md)，采用 **.NET 8 WPF + Win32 / UI Automation + DWM** 开发，专为 Windows 11 任务栏设计：
+> **Windows 版待实机验证。** 当前仅提供开发源码。Windows 相关更新和安装包发布将在 Windows 实机测试通过后进行，暂不承诺系统兼容性或与 macOS 功能一致。
 
-- **任务栏时钟附近悬浮胶囊**：
-  - 使用 `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST` 透明置顶胶囊窗口，不抢夺输入焦点、不出现在 `Alt+Tab`。
-  - 通过 `Shell_TrayWnd` / `TrayNotifyWnd` 与 UI Automation 实时扫描任务栏时钟、系统托盘及居中/左对齐任务按钮的占用范围：当系统托盘变宽或应用图标占位靠近时，自动往左让位或切换为紧凑百分比显示，空间彻底不足时自动避让，不遮挡时钟或任务按钮。
-- **其他软件全屏时自动隐藏**：
-  - 通过 `SetWinEventHook` + 定时探测，结合 `SHQueryUserNotificationState`、前景窗口覆盖显示器检测（覆盖游戏、视频全屏、浏览器 F11 无边框全屏）以及任务栏自动隐藏检测，在全屏期间自动隐藏胶囊与展开面板，退出全屏后恢复。
-- **完整业务与原生安全适配**：
-  - 集成 Codex App Server / JSONL / 缓存、重置卡、Antigravity（`5h` 在上 `weekly` 在下）、WorkBuddy（Windows DPAPI 加密存储）、Windows SAPI 语音播报、气泡通知、注册表开机启动（默认关闭）与深浅色自适应主题。
-
-详细构建与打包步骤见 [windows/README.md](windows/README.md)。
+[查看 Windows 工程和测试说明](windows/README.md)
 
 ## 安装运行
 
 ### macOS 版
+
+从 [v0.5.0 发布页](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.5.0) 下载通用 ZIP，解压后将「Codex 额度.app」拖入「应用程序」。此包采用本地临时签名，未经 Apple 公证，macOS 可能阻止首次启动。也可以按下方步骤从源码构建。
+
+#### 从源码构建
 
 1. 拉取代码并进入仓库目录：
 
@@ -132,23 +134,6 @@ Windows 版本位于 [windows/](windows/README.md)，采用 **.NET 8 WPF + Win32
    # 构建 Apple Silicon + Intel 通用二进制版本
    CODEX_METER_UNIVERSAL=1 ./scripts/package-release.sh
    ```
-
-### Windows 11 版
-
-在装有 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) 的 Windows 10 / Windows 11 电脑上进入 `windows` 目录执行 PowerShell 脚本：
-
-```powershell
-cd windows
-
-# 运行核心与任务栏布局单元测试
-.\scripts\test.ps1
-
-# 发布无运行库依赖的单文件 CodexMeter.exe（输出到 windows\dist\win-x64\CodexMeter.exe）
-.\scripts\build.ps1
-
-# 启动或重启应用
-.\scripts\restart.ps1
-```
 
 ## 数据从哪里来
 
@@ -232,12 +217,12 @@ cd windows
 - 实时查询需安装并登录官方 Codex.app（或兼容的 ChatGPT.app）
 
 ### Windows
-- Windows 11（推荐）或 Windows 10
+- Windows 11 和 Windows 10 均待实机验证
 - 编译源码需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)；使用 `build.ps1` 打出的单文件 `CodexMeter.exe` 为自包含产物，可在未安装 .NET 运行时的目标机器运行
 
 ## 常见问题
 
-**菜单栏 / 任务栏没有出现？**
+**菜单栏没有出现？**
 - macOS：运行 `./scripts/restart.sh`，如果菜单栏图标过多可能被系统隐藏。
 - Windows：确认当前没有其他软件处于全屏状态且任务栏未自动隐藏收起；若任务栏被图标完全占满，胶囊会自动避让隐藏，此时仍可通过系统托盘圆点图标打开面板。
 
@@ -257,7 +242,7 @@ cd windows
 
 **分享给别人会带上我的账户吗？**
 - 不会。构建产物不包含任何账号、Token、邮箱或会话日志。每位使用者在自己的电脑上登录各自的 Codex / Antigravity / WorkBuddy 即可。
-- macOS 默认构建为临时本地签名（当前默认仅 `arm64`，给 Intel Mac 测试需先执行 `CODEX_METER_UNIVERSAL=1 ./scripts/package-release.sh`），公开分发需设置 `CODEX_METER_SIGN_IDENTITY` 并通过 `scripts/notarize-release.sh` 完成公证；Windows 跨机运行若触发 SmartScreen 提示，选择「仍要运行」即可。
+- macOS 默认构建为临时本地签名（当前默认仅 `arm64`，给 Intel Mac 测试需先执行 `CODEX_METER_UNIVERSAL=1 ./scripts/package-release.sh`），公开分发需设置 `CODEX_METER_SIGN_IDENTITY` 并通过 `scripts/notarize-release.sh` 完成公证。
 
 **显示“格式暂不兼容”或只显示周额度？**
 - 应用只展示日志或接口中实际存在的窗口，不会把周额度伪装成 5 小时额度。遇到格式变化请通过「更多 → 复制诊断信息」反馈。
@@ -276,7 +261,7 @@ cd windows
 
 本项目最初基于 [HappyChenchen/codex-meter](https://github.com/HappyChenchen/codex-meter) 的 [`v0.1.0` / `b49a16f`](https://github.com/HappyChenchen/codex-meter/commit/b49a16f66c8d1e88aa99bcf2fef185f55989670b) 演进，继续遵循 MIT License。感谢原作者提供初始实现。
 
-当前的“Codex 额度”版本由 [wilsoncc0514](https://github.com/wilsoncc0514) 独立维护，后续新增了双端桌面支持、本地 App Server 实时查询、重置卡展示、Antigravity 与 WorkBuddy 额度监控、恢复通知及发布脚本。仓库独立维护不代表原作者或 OpenAI 对当前版本提供背书。
+当前的“Codex 额度”版本由 [wilsoncc0514](https://github.com/wilsoncc0514) 独立维护，后续新增了Windows 开发工程、本地 App Server 实时查询、重置卡展示、Antigravity 与 WorkBuddy 额度监控、恢复通知及发布脚本。仓库独立维护不代表原作者或 OpenAI 对当前版本提供背书。
 
 ### 参考项目与声明
 
