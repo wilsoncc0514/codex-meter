@@ -21,8 +21,8 @@ enum CodexMeterApp {
 
 private enum PanelMetrics {
     static let cardWidth: CGFloat = 360
-    static let cardHeight: CGFloat = 392
-    static let newsCardHeight: CGFloat = 460
+    static let cardHeight: CGFloat = 520
+    static let newsCardHeight: CGFloat = 600
     static let windowPadding: CGFloat = 14
     static let width: CGFloat = cardWidth + windowPadding * 2
     static let height: CGFloat = cardHeight + windowPadding * 2
@@ -259,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panelWindow.orderFrontRegardless()
             startOutsideClickMonitor()
             quotaStore.noteUserActivity()
-            quotaStore.refresh()
+            quotaStore.refresh(forceExternal: true)
             quotaStore.syncNotificationAuthorizationStatus()
         }
     }
@@ -380,7 +380,13 @@ struct StatusPanelView: View {
                             Divider()
                             ResetCreditsDetails(summary: store.snapshot.resetCredits)
                             Divider()
-                            AntigravityQuotaView(status: store.antigravityStatus)
+                            AntigravityQuotaView(
+                                status: store.antigravityStatus,
+                                source: store.antigravitySource,
+                                isStale: store.antigravityIsStale
+                            )
+                            Divider()
+                            WorkBuddyQuotaView(status: store.workBuddyStatus, connect: store.connectWorkBuddy, disconnect: store.disconnectWorkBuddy)
                             if store.publicNewsEnabled {
                                 Divider()
                                 PublicResetNewsView(state: store.publicNewsState)
@@ -415,7 +421,7 @@ struct StatusPanelView: View {
 
             RefreshIconButton(isRefreshing: store.isRefreshing) {
                 store.noteUserActivity()
-                store.refresh()
+                store.refresh(forceExternal: true)
             }
 
             MoreActionsMenu(store: store)
@@ -947,6 +953,9 @@ final class QuotaStore: ObservableObject {
     @Published private(set) var publicNewsEnabled = UserDefaults.standard.bool(forKey: "publicResetNews.enabled")
     @Published private(set) var publicNewsState: PublicResetNewsState = .loading
     @Published private(set) var antigravityStatus: AntigravityStatus = .loading
+    @Published private(set) var antigravitySource: AntigravitySource = .unavailable
+    @Published private(set) var antigravityIsStale = false
+    @Published private(set) var workBuddyStatus: WorkBuddyStatus = .loading
 
     private var timer: Timer?
     private var voiceTimer: Timer?
@@ -966,7 +975,13 @@ final class QuotaStore: ObservableObject {
     private var lastAutomaticCheck: Date?
     private let publicNews = PublicResetNewsService()
     private let antigravity = AntigravityQuotaService()
+    private let workBuddy = WorkBuddyQuotaService()
+    private var workBuddyTask: Task<Void, Never>?
+    private var workBuddyGeneration = 0
+    private var lastWorkBuddyRefresh: Date?
     private var antigravityTask: Task<Void, Never>?
+    private var lastAntigravityRefresh: Date?
+    private var lastAntigravityReadyAt: Date?
     private var publicNewsTask: Task<Void, Never>?
     private var publicNewsTimer: Timer?
     private let provider: QuotaProvider
@@ -1024,8 +1039,9 @@ final class QuotaStore: ObservableObject {
         }
     }
 
-    func refresh() {
-        refreshAntigravity()
+    func refresh(forceExternal: Bool = false) {
+        refreshAntigravity(force: forceExternal)
+        refreshWorkBuddy(force: forceExternal)
         guard isRefreshing == false else { return }
         isRefreshing = true
         let provider = provider
@@ -1047,12 +1063,85 @@ final class QuotaStore: ObservableObject {
         }
     }
 
-    private func refreshAntigravity() {
+    private func refreshWorkBuddy(force: Bool = false) {
+        guard workBuddyTask == nil else { return }
+        if !force, let lastWorkBuddyRefresh, Date().timeIntervalSince(lastWorkBuddyRefresh) < 60 { return }
+        lastWorkBuddyRefresh = Date()
+        let generation = workBuddyGeneration
+        workBuddyTask = Task { [weak self, workBuddy] in
+            let result = await workBuddy.fetch()
+            guard let self, generation == self.workBuddyGeneration else { return }
+            self.workBuddyStatus = result
+            self.workBuddyTask = nil
+        }
+    }
+
+    func connectWorkBuddy() {
+        workBuddyTask?.cancel()
+        workBuddyGeneration += 1
+        let generation = workBuddyGeneration
+        workBuddyStatus = .connecting
+        workBuddyTask = Task { [weak self, workBuddy] in
+            do {
+                let (state, url) = try await workBuddy.beginLogin()
+                try Task.checkCancellation()
+                guard NSWorkspace.shared.open(url) else { throw CancellationError() }
+                try await workBuddy.completeLogin(state: state)
+                let result = await workBuddy.fetch()
+                guard let self, generation == self.workBuddyGeneration else { return }
+                self.workBuddyStatus = result
+                self.workBuddyTask = nil
+            } catch {
+                guard let self, generation == self.workBuddyGeneration else { return }
+                self.workBuddyStatus = .unavailable
+                self.workBuddyTask = nil
+            }
+        }
+    }
+
+    func disconnectWorkBuddy() {
+        workBuddyTask?.cancel()
+        lastWorkBuddyRefresh = nil
+        workBuddyGeneration += 1
+        let generation = workBuddyGeneration
+        workBuddyStatus = .loading
+        workBuddyTask = Task { [weak self, workBuddy] in
+            let success: Bool
+            do { try await workBuddy.disconnect(); success = true } catch { success = false }
+            guard let self, generation == self.workBuddyGeneration else { return }
+            self.workBuddyStatus = success ? .disconnected : .unavailable
+            self.workBuddyTask = nil
+        }
+    }
+
+    private func refreshAntigravity(force: Bool = false) {
         guard antigravityTask == nil else { return }
+        if !force, let lastAntigravityRefresh, Date().timeIntervalSince(lastAntigravityRefresh) < 60 { return }
+        lastAntigravityRefresh = Date()
         antigravityTask = Task { [weak self, antigravity] in
-            let result = await antigravity.fetch()
+            let result = await antigravity.fetchDetailed()
             guard let self else { return }
-            self.antigravityStatus = result
+            let now = Date()
+            switch result.status {
+            case .ready:
+                self.antigravityStatus = result.status
+                self.antigravitySource = result.source
+                self.antigravityIsStale = false
+                self.lastAntigravityReadyAt = now
+            case .unavailable:
+                if result.hasRunningDaemon,
+                   case .ready = self.antigravityStatus,
+                   let lastReady = self.lastAntigravityReadyAt,
+                   now.timeIntervalSince(lastReady) < 5 * 60 {
+                    self.antigravityIsStale = true
+                } else {
+                    self.antigravityStatus = .unavailable
+                    self.antigravitySource = .unavailable
+                    self.antigravityIsStale = false
+                }
+            case .loading:
+                self.antigravityStatus = .loading
+            }
             self.antigravityTask = nil
         }
     }
@@ -1303,6 +1392,21 @@ final class QuotaStore: ObservableObject {
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "未知"
+        let antigravityDiagnostic: String = switch antigravityStatus {
+        case .loading:
+            "loading"
+        case .unavailable:
+            "unavailable"
+        case let .ready(windows):
+            "ready (\(windows.count) windows, source: \(antigravitySource == .summary ? "RetrieveUserQuotaSummary" : "GetUserStatus"), stale: \(antigravityIsStale ? "yes" : "no"))"
+        }
+        let workBuddyDiagnostic: String = switch workBuddyStatus {
+        case .disconnected: "disconnected"
+        case .connecting: "connecting"
+        case .loading: "loading"
+        case .unavailable: "unavailable"
+        case .ready: "ready"
+        }
         let text = """
         Codex 额度 \(version) (\(build))
         Path: \(bundle.bundleURL.path)
@@ -1312,6 +1416,8 @@ final class QuotaStore: ObservableObject {
         Login required: \(snapshot.requiresCodexLogin ? "yes" : "no")
         Window: \(snapshot.primaryWindowMinutes) minutes
         Remaining: \(snapshot.isUnavailable ? "unknown" : "\(snapshot.remainingPercent)%")
+        Antigravity: \(antigravityDiagnostic)
+        WorkBuddy: \(workBuddyDiagnostic)
         """
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
