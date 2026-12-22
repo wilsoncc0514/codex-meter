@@ -9,3 +9,8 @@ build/
 .local-home/
 dist/
 .DS_Store
+**/bin/
+**/obj/
+**/.vs/
+*.user
+windows/dist/

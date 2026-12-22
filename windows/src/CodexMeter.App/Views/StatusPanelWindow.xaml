@@ -1,0 +1,281 @@
+<Window x:Class="CodexMeter.App.Views.StatusPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        Width="360"
+        Height="520"
+        Deactivated="OnDeactivated">
+    <Border x:Name="CardBorder"
+            CornerRadius="16"
+            BorderThickness="1"
+            Padding="16">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.18" Color="Black" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="HeaderSourceText"
+                           Grid.Column="0"
+                           VerticalAlignment="Center"
+                           FontSize="11.5"
+                           FontWeight="Medium"
+                           TextTrimming="CharacterEllipsis" />
+
+                <Button x:Name="RefreshButton"
+                        Grid.Column="1"
+                        Width="26" Height="26"
+                        Margin="6,0,6,0"
+                        Click="OnRefreshClick"
+                        ToolTip="刷新额度"
+                        Style="{DynamicResource IconButtonStyle}">
+                    <TextBlock x:Name="RefreshIconText" Text="↻" FontSize="13" FontWeight="SemiBold" />
+                </Button>
+
+                <Button x:Name="MoreButton"
+                        Grid.Column="2"
+                        Width="26" Height="26"
+                        Click="OnMoreClick"
+                        ToolTip="更多"
+                        Style="{DynamicResource IconButtonStyle}">
+                    <TextBlock Text="⋯" FontSize="13" FontWeight="SemiBold" />
+                </Button>
+
+                <Popup x:Name="MorePopup"
+                       PlacementTarget="{Binding ElementName=MoreButton}"
+                       Placement="Bottom"
+                       StaysOpen="False"
+                       AllowsTransparency="True">
+                    <Border x:Name="PopupBorder"
+                            Width="228"
+                            CornerRadius="12"
+                            BorderThickness="1"
+                            Padding="10"
+                            Margin="6">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.22" Color="Black" />
+                        </Border.Effect>
+                        <StackPanel>
+                            <Button x:Name="LoginButton" Click="OnLoginClick" Visibility="Collapsed" Style="{DynamicResource MenuRowButtonStyle}">
+                                <Grid>
+                                    <TextBlock Text="打开 Codex 登录" FontWeight="SemiBold" />
+                                </Grid>
+                            </Button>
+                            <Separator x:Name="LoginSeparator" Visibility="Collapsed" Margin="0,4" />
+
+                            <Button Click="OnToggleNotificationsClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                <Grid>
+                                    <TextBlock Text="额度通知" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="NotifTrailingText" FontSize="11" Opacity="0.7" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Button>
+
+                            <Button Click="OnTogglePublicNewsClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                <Grid>
+                                    <TextBlock Text="公开重置消息" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="NewsTrailingText" FontSize="11" Opacity="0.7" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Button>
+
+                            <Button Click="OnToggleLaunchAtLoginClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                <Grid>
+                                    <TextBlock Text="登录时启动" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="LaunchTrailingText" FontSize="11" Opacity="0.7" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Button>
+
+                            <Separator Margin="0,6" />
+
+                            <Button Click="OnToggleVoiceClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                <Grid>
+                                    <TextBlock x:Name="VoiceTitleText" Text="开启播报" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="VoiceTrailingText" FontSize="11" Opacity="0.7" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Button>
+
+                            <StackPanel x:Name="VoiceIntervalsPanel" Visibility="Collapsed" Margin="4,4,0,0">
+                                <TextBlock Text="播报间隔" FontSize="11" Opacity="0.7" Margin="4,2" />
+                                <Button Tag="1" Click="OnVoiceIntervalClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                    <TextBlock x:Name="Interval1Text" Text="1 分钟" />
+                                </Button>
+                                <Button Tag="5" Click="OnVoiceIntervalClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                    <TextBlock x:Name="Interval5Text" Text="5 分钟" />
+                                </Button>
+                                <Button Tag="10" Click="OnVoiceIntervalClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                    <TextBlock x:Name="Interval10Text" Text="10 分钟" />
+                                </Button>
+                            </StackPanel>
+
+                            <Separator Margin="0,6" />
+
+                            <Button Click="OnCopyDiagnosticsClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                <TextBlock Text="复制诊断信息" FontWeight="SemiBold" />
+                            </Button>
+
+                            <TextBlock x:Name="VersionPathText"
+                                       FontSize="10"
+                                       Opacity="0.65"
+                                       TextWrapping="Wrap"
+                                       Margin="6,4,6,2" />
+
+                            <TextBlock x:Name="SettingsMessageText"
+                                       FontSize="10"
+                                       Opacity="0.8"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       Margin="6,2" />
+
+                            <Separator Margin="0,6" />
+
+                            <Button Click="OnQuitClick" Style="{DynamicResource MenuRowButtonStyle}">
+                                <TextBlock Text="退出应用" FontWeight="SemiBold" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+
+            <!-- Scrollable Body -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <!-- Codex Overview Card -->
+                    <Border x:Name="CodexOverviewBorder" CornerRadius="12" BorderThickness="1" Padding="14">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="PrimaryPercentText" FontSize="40" FontWeight="Bold" />
+                                    <TextBlock x:Name="PrimaryLabelText" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock x:Name="ShortResetText" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="ResetClockText" FontSize="12" Opacity="0.7" HorizontalAlignment="Right" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Height="8" Margin="0,12,0,0">
+                                <Border x:Name="ProgressTrack" CornerRadius="4" />
+                                <Border x:Name="ProgressFill" CornerRadius="4" HorizontalAlignment="Left" Width="0" />
+                            </Grid>
+
+                            <StackPanel x:Name="WeeklyQuotaPanel" Margin="0,10,0,0">
+                                <Separator Margin="0,0,0,8" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="84" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="周额度" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
+                                    <TextBlock x:Name="WeeklyPercentText" Grid.Column="1" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="WeeklyResetDateText" Grid.Column="2" FontSize="12" Opacity="0.7" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Separator Margin="0,10" />
+
+                    <!-- Reset Credits -->
+                    <StackPanel Margin="2,0">
+                        <Grid>
+                            <TextBlock Text="使用限额重置" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                            <TextBlock x:Name="ResetCreditsSummaryText" FontSize="12" HorizontalAlignment="Right" />
+                        </Grid>
+                        <TextBlock x:Name="ResetCreditsEmptyText"
+                                   FontSize="12"
+                                   Opacity="0.7"
+                                   TextWrapping="Wrap"
+                                   Margin="0,5,0,0" />
+                        <ScrollViewer x:Name="ResetCreditsScroll" MaxHeight="84" Margin="0,6,0,0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="ResetCreditsListPanel" />
+                        </ScrollViewer>
+                        <TextBlock x:Name="ResetCreditsNoteText"
+                                   FontSize="11"
+                                   Opacity="0.7"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <Separator Margin="0,10" />
+
+                    <!-- Antigravity -->
+                    <StackPanel Margin="2,0">
+                        <Grid>
+                            <TextBlock Text="Antigravity" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                            <TextBlock x:Name="AntigravityBadgeText" FontSize="11" HorizontalAlignment="Right" />
+                        </Grid>
+                        <TextBlock x:Name="AntigravityEmptyText"
+                                   FontSize="12"
+                                   Opacity="0.7"
+                                   TextWrapping="Wrap"
+                                   Margin="0,5,0,0" />
+                        <ScrollViewer x:Name="AntigravityScroll" MaxHeight="140" Margin="0,5,0,0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="AntigravityListPanel" />
+                        </ScrollViewer>
+                    </StackPanel>
+
+                    <Separator Margin="0,10" />
+
+                    <!-- WorkBuddy -->
+                    <StackPanel Margin="2,0">
+                        <Grid>
+                            <TextBlock Text="WorkBuddy" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <Button x:Name="WorkBuddyActionButton"
+                                    HorizontalAlignment="Right"
+                                    Padding="8,2"
+                                    FontSize="11.5"
+                                    Click="OnWorkBuddyActionClick" />
+                        </Grid>
+                        <TextBlock x:Name="WorkBuddyStatusText"
+                                   FontSize="12"
+                                   Opacity="0.75"
+                                   TextWrapping="Wrap"
+                                   Margin="0,5,0,0" />
+                        <Grid x:Name="WorkBuddyBalanceGrid" Visibility="Collapsed" Margin="0,5,0,0">
+                            <TextBlock Text="剩余积分" FontSize="12" HorizontalAlignment="Left" />
+                            <TextBlock x:Name="WorkBuddyBalanceText" FontSize="12" HorizontalAlignment="Right" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Public Reset News -->
+                    <StackPanel x:Name="PublicNewsSection" Visibility="Collapsed">
+                        <Separator Margin="0,10" />
+                        <StackPanel Margin="2,0">
+                            <Grid>
+                                <TextBlock Text="公开重置消息" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                                <TextBlock FontSize="11" HorizontalAlignment="Right">
+                                    <Hyperlink NavigateUri="https://aihot.news/codex-reset" RequestNavigate="OnHyperlinkNavigate">AIhot ↗</Hyperlink>
+                                </TextBlock>
+                            </Grid>
+                            <TextBlock x:Name="PublicNewsPrimaryText" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock x:Name="PublicNewsSecondaryText" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" />
+                            <TextBlock Text="第三方报道，不代表本账户已到账" FontSize="11" Opacity="0.7" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</Window>

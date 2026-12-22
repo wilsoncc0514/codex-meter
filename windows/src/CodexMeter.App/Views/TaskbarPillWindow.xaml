@@ -1,0 +1,28 @@
+<Window x:Class="CodexMeter.App.Views.TaskbarPillWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        SizeToContent="Manual"
+        MouseLeftButtonUp="OnMouseLeftButtonUp"
+        MouseRightButtonUp="OnMouseRightButtonUp">
+    <Border x:Name="PillBorder"
+            CornerRadius="7"
+            BorderThickness="1"
+            Padding="8,0"
+            Cursor="Hand"
+            SnapsToDevicePixels="True">
+        <TextBlock x:Name="PillText"
+                   VerticalAlignment="Center"
+                   HorizontalAlignment="Center"
+                   FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Text="— | 无数据" />
+    </Border>
+</Window>

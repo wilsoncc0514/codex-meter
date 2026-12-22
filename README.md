@@ -21,13 +21,13 @@
 
 它没有自己的后端；实时查询只使用 OpenAI Codex.app（兼容旧版 ChatGPT.app 宿主）内置 CLI 的现有登录状态。不会调用 PATH、Homebrew 或其他独立 `codex` CLI。实时查询不可用时，会自动降级读取本机会话日志。
 
-当前版本包含 Codex 实时 5 小时与周额度、Antigravity 本地额度、重置卡到期时间、可选公开重置消息、本地日志/缓存回退、额度恢复通知、登录时启动和隐私安全诊断。WorkBuddy 监控尚未实现。
+当前版本包含 Codex 实时 5 小时与周额度、Antigravity 本地额度、重置卡到期时间、可选公开重置消息、本地日志/缓存回退、额度恢复通知、登录时启动和隐私安全诊断。WorkBuddy 积分监控处于试验阶段。
 
 ## 0.4.6 更新
 
 - 读取正在运行的 Antigravity 本地服务，分组显示可用额度和恢复时间。
 - 改善面板数据来源、到期时间和公开消息的可读性，修复空白设置窗口。
-- WorkBuddy 额度监控仍在研究，当前版本不支持。
+- WorkBuddy 可通过独立网页登录读取个人账户积分；此功能处于试验阶段，企业账户和到期时间尚未验证。
 
 ## 0.4.4 更新
 
@@ -124,6 +124,8 @@ CODEX_METER_UNIVERSAL=1 ./scripts/package-release.sh
 
 Antigravity 额度来自正在运行的 Antigravity 本地服务。应用读取本机服务连接信息，通过回环地址进行只读查询；连接令牌不保存、不显示，额度与 Codex 分开展示。Antigravity 未运行、接口变更或数据无法识别时显示不可用，不推测余额。该接口并非公开稳定协议。实现参考了 [TokenBar](https://github.com/wuruoye/TokenBar)（MIT）。
 
+当额度汇总接口不可用时，会尝试从本地 `GetUserStatus` 读取明确返回的模型额度，并标记为降级数据；该接口未必提供周额度或窗口信息。参考 [ag-vario](https://github.com/Staaaying/ag-vario) 和 [QuotaKit](https://github.com/ColumbusLabs/QuotaKit)。
+
 “更多 → 公开重置消息”默认关闭。开启后每 15 分钟向第三方 [AIhot 重置监控](https://aihot.news/codex-reset) 请求公开报道；请求不携带账户、额度或会话数据，但第三方可见正常网络连接信息。消息不是 OpenAI 的账户权益确认，不影响额度结果。请求失败时会提示不可用或标记上次消息可能过期；遇到限流会退避。关闭后停止请求。
 
 默认情况下，Codex 额度只启动官方 Codex.app 内置的 `codex app-server`，并兼容旧版 ChatGPT.app 宿主，按 App Server 协议调用：
@@ -215,7 +217,7 @@ account/rateLimits/read
 
 **分享给别人会带上我的账户吗？**
 
-不会。安装包不包含账户、Token、邮箱或认证文件。每位用户需要在自己的 Mac 上安装 Codex.app，并使用自己的 ChatGPT 账户登录一次。Meter 通过 `account/read` 检查登录模式，但不缓存、显示或写入账户邮箱和 Token。
+不会。安装包不包含账户、Token、邮箱或认证文件。每位用户需要在自己的 Mac 上安装 Codex.app，并使用自己的 ChatGPT 账户登录一次。Meter 通过 `account/read` 检查 Codex 登录模式，不保存 Codex 的 Token。WorkBuddy 如需使用，需要单独登录，其凭据保存在本机钥匙串。
 
 **显示“格式暂不兼容”？**
 
@@ -231,7 +233,7 @@ Codex 日志格式可能发生变化。使用“更多 → 复制诊断信息”
 
 ## 隐私
 
-Codex 额度不读取认证文件，也不读取或上传会话中的提示词、回复和附件。它只启动 Codex.app 内置 App Server；认证由 Codex 自己处理。应用不保存账户邮箱或 Token。降级模式只在本机读取 JSONL 中的额度字段。
+Codex 额度不读取认证文件，也不读取或上传会话中的提示词、回复和附件。Codex 额度通过 Codex.app 内置 App Server 查询，认证由 Codex 自己处理；降级模式只在本机读取 JSONL 中的额度字段。WorkBuddy 为可选功能，连接后会将独立登录凭据保存在钥匙串，并直接向 WorkBuddy 发送认证请求和积分查询请求；断开连接会删除这些凭据。
 
 ## 许可证
 
@@ -252,3 +254,11 @@ Codex.app 本地 App Server 实时查询、隐私边界、缓存回退、通知�
 这个项目不是 OpenAI 官方项目。实时额度来自 Codex.app 内置 App Server；该接口并非面向第三方承诺长期稳定的公开接口。降级状态下的数据可能与服务端真实状态存在短暂差异。
 
 0.4.4 的公开重置消息展示、App Server 兼容与管道清理、自适应刷新和账户切换保护参考了 [guanbear/Pulse-codex-reset](https://github.com/guanbear/Pulse-codex-reset)（检查基准 [`74175c0`](https://github.com/guanbear/Pulse-codex-reset/commit/74175c04000957e72f984779e4fcde191cc94fac)）及其上游 [qunqin24/Pulse](https://github.com/qunqin24/Pulse)。这两个项目采用 Apache-2.0 许可证；感谢维护者和贡献者。本项目独立维护，不代表对方或 OpenAI 为本项目背书。
+
+### Windows 11 版本
+
+Windows 11（.NET 8 WPF）桌面端源码位于 [windows/](windows/README.md)，支持任务栏时钟附近悬浮胶囊、状态栏占位自动让位、其他软件全屏自动隐藏以及全部 Codex / Antigravity / WorkBuddy 额度监控能力。
+
+### WorkBuddy（试验功能）
+
+在面板中选择 WorkBuddy「连接」，通过浏览器完成 WorkBuddy 登录。应用将独立获取的登录凭据保存在 macOS 钥匙串，直接访问 WorkBuddy 接口读取积分；「断开」删除本应用保存的凭据，不影响 WorkBuddy 桌面端登录。接口及数据口径可能变化；暂不支持企业账户或展示积分到期时间。登录与计费接口研究参考 [workbuddy-monitor](https://github.com/9963KK/workbuddy-monitor) 和 [CodexBar](https://github.com/steipete/CodexBar/blob/main/docs/workbuddy.md)。真实账号登录及自动续期尚待验证。
