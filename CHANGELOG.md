@@ -1,9 +1,21 @@
 # Changelog
 
-## [0.4.6] - 2026-11-19
+## [0.4.6] - 2026-12-22
 
-- Add read-only Antigravity quota windows through its running local service.
-- WorkBuddy monitoring is not yet implemented.
+### Added
+- Windows 11 (.NET 8 WPF) desktop edition under `windows/`:
+  - Non-activating taskbar pill anchored beside the clock/system tray area, dynamically yielding space when tray or taskbar icons expand and hiding automatically when another application is fullscreen or the taskbar auto-hides.
+  - Full parity with macOS features including Codex App Server / JSONL / cache fallback, reset credits, Antigravity quota, DPAPI-encrypted WorkBuddy credits, optional AIhot public reset news, SAPI voice broadcast, notifications, and registry launch-at-login.
+- Experimental WorkBuddy personal credits integration on macOS (Keychain) and Windows (DPAPI).
+- Diagnostic summary now includes Antigravity source/staleness and WorkBuddy state.
+
+### Fixed
+- Antigravity quota accuracy and discovery:
+  - Accept both top-level `groups` and `response.groups` payloads from `RetrieveUserQuotaSummary`.
+  - Handle proto3 zero-value omission when a bucket is exhausted (`remainingFraction` omitted with valid `resetTime` or `remainingAmount == 0`), skip `disabled` buckets, and infer `5h`/`weekly` from `bucketId`/`displayName`.
+  - Sort Antigravity quota windows consistently (`5h` above `weekly`), scan daemon files newest-first past 16 stale files, prefer `RetrieveUserQuotaSummary` across all active daemons before falling back to `GetUserStatus`, throttle automatic refreshes to 60s, and retain recent `.ready` state when a running daemon hits transient errors.
+- WorkBuddy token refresh now validates `expiresIn > 0` before setting expiry.
+- Expanded macOS panel height (`520` / `600`) and constrained multi-line text wrapping so the WorkBuddy section displays completely.
 
 ## [0.4.5] - 2026-11-05
 
