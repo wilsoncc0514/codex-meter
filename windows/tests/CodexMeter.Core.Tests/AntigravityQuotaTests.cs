@@ -95,6 +95,32 @@ public sealed class AntigravityQuotaTests
     }
 
     [Fact]
+    public void MergesSameFamilyModelsWithIdenticalQuotaInUserStatus()
+    {
+        const string json = """
+            {
+              "userStatus": {
+                "cascadeModelConfigData": {
+                  "clientModelConfigs": [
+                    { "label": "Gemini 3 Pro (High)", "quotaInfo": { "remainingFraction": 0.8, "resetTime": "2026-12-24T12:00:00Z" } },
+                    { "label": "Gemini 3 Pro (Low)", "quotaInfo": { "remainingFraction": 0.8, "resetTime": "2026-12-24T12:00:00Z" } },
+                    { "label": "Gemini 3 Flash", "quotaInfo": { "remainingFraction": 1.0 } },
+                    { "label": "Claude Sonnet 4.5", "quotaInfo": { "remainingFraction": 0.8, "resetTime": "2026-12-24T12:00:00Z" } },
+                    { "label": "Claude Opus 4.5", "quotaInfo": { "remainingFraction": 0.8, "resetTime": "2026-12-24T12:00:00Z" } }
+                  ]
+                }
+              }
+            }
+            """;
+
+        var windows = AntigravityQuotaParser.ParseUserStatus(json);
+        Assert.Equal(3, windows.Count);
+        Assert.Equal("Gemini（2 个模型）", windows[0].Group);
+        Assert.Equal("Gemini 3 Flash", windows[1].Group);
+        Assert.Equal("Claude（2 个模型）", windows[2].Group);
+    }
+
+    [Fact]
     public void DiscoversNewestLiveDaemonFilesEvenPastSixteenStaleFiles()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"ag-daemon-{Guid.NewGuid():N}");

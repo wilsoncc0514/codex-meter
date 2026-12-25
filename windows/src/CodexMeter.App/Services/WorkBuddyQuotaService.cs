@@ -165,7 +165,7 @@ public sealed class WorkBuddyQuotaService : IDisposable
 
             if (creds.ExpiresAt.HasValue && (creds.ExpiresAt.Value - DateTimeOffset.UtcNow).TotalSeconds < 60)
             {
-                if (string.IsNullOrEmpty(creds.RefreshToken)) return WorkBuddyStatus.Unavailable;
+                if (string.IsNullOrEmpty(creds.RefreshToken)) return WorkBuddyStatus.Expired;
                 var refreshJson = await RequestAsync(
                     "/v2/plugin/auth/token/refresh",
                     post: true,
@@ -178,7 +178,7 @@ public sealed class WorkBuddyQuotaService : IDisposable
                     ct);
                 var env = JsonSerializer.Deserialize<EnvelopeDto<TokenDto>>(refreshJson, JsonOptions);
                 if (env?.Code != 0 || env.Data is not { AccessToken.Length: > 0 } token)
-                    return WorkBuddyStatus.Unavailable;
+                    return WorkBuddyStatus.Expired;
 
                 creds.AccessToken = token.AccessToken;
                 creds.RefreshToken = token.RefreshToken ?? creds.RefreshToken;
@@ -206,6 +206,10 @@ public sealed class WorkBuddyQuotaService : IDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (ExpiredAuthException)
+        {
+            return WorkBuddyStatus.Expired;
         }
         catch
         {
@@ -238,6 +242,8 @@ public sealed class WorkBuddyQuotaService : IDisposable
         File.WriteAllBytes(_credFilePath, encrypted);
     }
 
+    private sealed class ExpiredAuthException : Exception;
+
     private async Task<string> RequestAsync(
         string path,
         bool post,
@@ -260,6 +266,10 @@ public sealed class WorkBuddyQuotaService : IDisposable
         }
 
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            throw new ExpiredAuthException();
+        }
         if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 1_000_000)
         {
             throw new HttpRequestException($"HTTP {(int)response.StatusCode}");

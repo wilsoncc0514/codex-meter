@@ -14,3 +14,4 @@ dist/
 **/.vs/
 *.user
 windows/dist/
+muse-usage.json

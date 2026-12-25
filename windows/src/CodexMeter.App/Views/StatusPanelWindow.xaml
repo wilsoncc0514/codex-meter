@@ -8,7 +8,7 @@
         Topmost="True"
         ResizeMode="NoResize"
         Width="360"
-        Height="520"
+        Height="570"
         Deactivated="OnDeactivated">
     <Border x:Name="CardBorder"
             CornerRadius="16"
@@ -254,9 +254,34 @@
                                    TextWrapping="Wrap"
                                    Margin="0,5,0,0" />
                         <Grid x:Name="WorkBuddyBalanceGrid" Visibility="Collapsed" Margin="0,5,0,0">
-                            <TextBlock Text="剩余积分" FontSize="12" HorizontalAlignment="Left" />
+                            <TextBlock x:Name="WorkBuddyBalanceLabel" Text="剩余积分" FontSize="12" HorizontalAlignment="Left" />
                             <TextBlock x:Name="WorkBuddyBalanceText" FontSize="12" HorizontalAlignment="Right" />
                         </Grid>
+                        <TextBlock x:Name="WorkBuddyCycleText"
+                                   FontSize="11"
+                                   Opacity="0.7"
+                                   Visibility="Collapsed"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <Separator Margin="0,10" />
+
+                    <!-- Muse -->
+                    <StackPanel Margin="2,0">
+                        <Grid>
+                            <TextBlock Text="Muse" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <Button x:Name="MuseActionButton"
+                                    HorizontalAlignment="Right"
+                                    Padding="8,2"
+                                    FontSize="11.5"
+                                    Click="OnMuseActionClick" />
+                        </Grid>
+                        <TextBlock x:Name="MuseStatusText"
+                                   FontSize="12"
+                                   Opacity="0.75"
+                                   TextWrapping="Wrap"
+                                   Margin="0,5,0,0" />
+                        <StackPanel x:Name="MuseDetailsPanel" Visibility="Collapsed" Margin="0,5,0,0" />
                     </StackPanel>
 
                     <!-- Public Reset News -->

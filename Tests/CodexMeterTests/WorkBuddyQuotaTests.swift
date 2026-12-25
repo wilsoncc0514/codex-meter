@@ -29,4 +29,14 @@ import Testing
         #expect(throws: (any Error).self) { try WorkBuddyQuotaService.parseSummary(Data(invalid.utf8)) }
         #expect(throws: (any Error).self) { try WorkBuddyQuotaService.parseSummary(Data(other.utf8)) }
     }
+
+    @Test func parsesPackageCycleEndNameAndToleratesNullFrozenOrMalformedDates() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-12-24T00:00:00Z")!
+        let json = #"{"code":0,"data":{"Packages":[{"PackageName":"Pro 月卡","CapacityUnit":"credits","CycleRemainCapacity":80,"CycleTotalCapacity":100,"CycleFrozenCapacity":null,"CycleEndTime":"2026-12-31T23:59:59Z"},{"PackageName":"赠送积分","CapacityUnit":"credits","CycleRemainCapacity":10,"CycleTotalCapacity":20,"ExpireTime":"invalid-date"}]}}"#
+        let balance = try WorkBuddyQuotaService.parseSummary(Data(json.utf8), now: now)
+        #expect(balance.remaining == 90)
+        #expect(balance.total == 120)
+        #expect(balance.packageName == "Pro 月卡")
+        #expect(balance.cycleEnd != nil)
+    }
 }

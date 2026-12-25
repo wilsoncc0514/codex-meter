@@ -6,10 +6,19 @@ import SwiftUI
 struct WorkBuddyBalance: Equatable, Sendable {
     let remaining: Double
     let total: Double?
+    let cycleEnd: Date?
+    let packageName: String?
+
+    init(remaining: Double, total: Double?, cycleEnd: Date? = nil, packageName: String? = nil) {
+        self.remaining = remaining
+        self.total = total
+        self.cycleEnd = cycleEnd
+        self.packageName = packageName
+    }
 }
 
 enum WorkBuddyStatus: Equatable, Sendable {
-    case disconnected, connecting, loading, unavailable, ready(WorkBuddyBalance)
+    case disconnected, connecting, loading, expired, unavailable, ready(WorkBuddyBalance)
 }
 
 private struct WorkBuddyCredentials: Codable, Sendable {
@@ -46,10 +55,48 @@ actor WorkBuddyQuotaService {
             value = number
         }
     }
+    private struct FlexibleDate: Decodable {
+        let value: Date?
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if container.decodeNil() { value = nil; return }
+            if let seconds = try? container.decode(Double.self), seconds.isFinite, seconds > 0 {
+                let normalized = seconds > 10_000_000_000 ? seconds / 1000.0 : seconds
+                value = (0...253_402_300_799).contains(normalized) ? Date(timeIntervalSince1970: normalized) : nil
+                return
+            }
+            if let text = try? container.decode(String.self) {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty { value = nil; return }
+                if let seconds = Double(trimmed), seconds.isFinite, seconds > 0 {
+                    let normalized = seconds > 10_000_000_000 ? seconds / 1000.0 : seconds
+                    value = (0...253_402_300_799).contains(normalized) ? Date(timeIntervalSince1970: normalized) : nil
+                    return
+                }
+                let fractional = ISO8601DateFormatter()
+                fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                let standard = ISO8601DateFormatter()
+                if let date = fractional.date(from: trimmed) ?? standard.date(from: trimmed) {
+                    value = date
+                    return
+                }
+                let df = DateFormatter()
+                df.locale = Locale(identifier: "en_US_POSIX")
+                df.dateFormat = "yyyy-MM-dd HH:mm:ss"
+                value = df.date(from: trimmed)
+                return
+            }
+            value = nil
+        }
+    }
     private struct Summary: Decodable {
         struct Package: Decodable {
+            let PackageName: String?
             let CycleRemainCapacity: FlexibleNumber?
             let CycleTotalCapacity: FlexibleNumber?
+            let CycleFrozenCapacity: FlexibleNumber?
+            let CycleEndTime: FlexibleDate?
+            let ExpireTime: FlexibleDate?
             let CapacityUnit: String?
         }
         let Packages: [Package]?
@@ -96,7 +143,9 @@ actor WorkBuddyQuotaService {
         let session = URLSession(configuration: config, delegate: WorkBuddyNoRedirect(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 1_000_000 else { throw Failure.response }
+        guard let http = response as? HTTPURLResponse, data.count <= 1_000_000 else { throw Failure.response }
+        if http.statusCode == 401 || http.statusCode == 403 { throw Failure.expired }
+        guard http.statusCode == 200 else { throw Failure.response }
         return data
     }
     func beginLogin() async throws -> (String, URL) {
@@ -154,30 +203,41 @@ actor WorkBuddyQuotaService {
             }
             let data = try await request("/billing/meter/get-user-resource-summary", post: true, headers: ["Authorization": "Bearer " + credentials.accessToken, "x-user-id": credentials.uid ?? "", "x-domain": credentials.domain ?? "www.workbuddy.cn", "x-product": "SaaS", "x-ide-type": "WorkBuddy"])
             return .ready(try Self.parseSummary(data))
-        } catch { return .unavailable }
+        } catch Failure.expired {
+            return .expired
+        } catch {
+            return .unavailable
+        }
     }
-    static func parseSummary(_ data: Data) throws -> WorkBuddyBalance {
+    static func parseSummary(_ data: Data, now: Date = Date()) throws -> WorkBuddyBalance {
         let response = try JSONDecoder().decode(Envelope<Summary>.self, from: data)
         guard response.code == 0, let summary = response.data else { throw Failure.response }
-        let packages = try summary.Packages?.filter {
+        let creditPackages = summary.Packages?.filter {
             $0.CapacityUnit == nil || $0.CapacityUnit?.lowercased() == "credits"
-        }.map { item -> (Double, Double) in
+        }
+        let packages = try creditPackages?.map { item -> (Double, Double) in
             guard let remaining = item.CycleRemainCapacity?.value, let total = item.CycleTotalCapacity?.value else { throw Failure.response }
             return (remaining, total)
         }
         if let packages, packages.isEmpty, summary.Packages?.isEmpty == false { throw Failure.response }
-        return try balance(packages: packages, totalCredits: summary.TotalCredits?.value)
+        let dates = (creditPackages ?? []).compactMap { $0.CycleEndTime?.value ?? $0.ExpireTime?.value }
+        let cycleEnd = dates.filter { $0 > now }.min() ?? dates.max()
+        let packageName = creditPackages?.compactMap { $0.PackageName?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        return try balance(packages: packages, totalCredits: summary.TotalCredits?.value,
+                           cycleEnd: cycleEnd, packageName: packageName)
     }
-    static func balance(packages: [(Double, Double)]?, totalCredits: Double?) throws -> WorkBuddyBalance {
+    static func balance(packages: [(Double, Double)]?, totalCredits: Double?,
+                        cycleEnd: Date? = nil, packageName: String? = nil) throws -> WorkBuddyBalance {
         if let packages, !packages.isEmpty {
             guard packages.allSatisfy({ $0.0.isFinite && $0.1.isFinite && $0.0 >= 0 && $0.1 >= 0 }) else { throw Failure.response }
             let remaining = packages.reduce(0) { $0 + $1.0 }
             let total = packages.reduce(0) { $0 + $1.1 }
             guard remaining.isFinite, total.isFinite else { throw Failure.response }
-            if total > 0 { return WorkBuddyBalance(remaining: remaining, total: total) }
+            if total > 0 { return WorkBuddyBalance(remaining: remaining, total: total, cycleEnd: cycleEnd, packageName: packageName) }
         }
         guard let totalCredits, totalCredits.isFinite, totalCredits >= 0 else { throw Failure.response }
-        return WorkBuddyBalance(remaining: totalCredits, total: nil)
+        return WorkBuddyBalance(remaining: totalCredits, total: nil, cycleEnd: cycleEnd, packageName: packageName)
     }
 }
 
@@ -208,17 +268,31 @@ struct WorkBuddyQuotaView: View {
             case .loading:
                 Text("正在读取积分…")
                     .foregroundStyle(.secondary)
+            case .expired:
+                Text("登录已过期，请断开后重新连接")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             case .unavailable:
                 Text("积分暂不可用，可断开后重新连接")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .ready(let balance):
-                HStack {
-                    Text("剩余积分")
-                    Spacer()
-                    if let total = balance.total {
-                        Text("\(balance.remaining, format: .number.precision(.fractionLength(0...2))) / \(total, format: .number.precision(.fractionLength(0...2)))").monospacedDigit()
-                    } else { Text(balance.remaining, format: .number.precision(.fractionLength(0...2))).monospacedDigit() }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(balance.packageName.map { "剩余积分 · \($0)" } ?? "剩余积分")
+                            .lineLimit(1)
+                        Spacer()
+                        if let total = balance.total {
+                            Text("\(balance.remaining, format: .number.precision(.fractionLength(0...2))) / \(total, format: .number.precision(.fractionLength(0...2)))").monospacedDigit()
+                        } else { Text(balance.remaining, format: .number.precision(.fractionLength(0...2))).monospacedDigit() }
+                    }
+                    if let cycleEnd = balance.cycleEnd {
+                        Text(cycleEnd <= Date()
+                            ? "周期已到期，请刷新确认"
+                            : "周期到期：\(cycleEnd.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }

@@ -47,7 +47,7 @@ public partial class StatusPanelWindow : Window
         _store.NoteUserActivity();
         _store.Refresh(forceExternal: true);
 
-        Height = _store.PublicNewsEnabled ? 600 : 520;
+        Height = _store.PublicNewsEnabled ? 640 : 570;
         var workArea = SystemParameters.WorkArea;
         var targetLeft = pill.IsVisible
             ? pill.Left + (pill.Width - Width) / 2.0
@@ -87,12 +87,13 @@ public partial class StatusPanelWindow : Window
 
     private void RenderAll()
     {
-        Height = _store.PublicNewsEnabled ? 600 : 520;
+        Height = _store.PublicNewsEnabled ? 640 : 570;
         RenderHeaderAndMenu();
         RenderCodexOverview();
         RenderResetCredits();
         RenderAntigravity();
         RenderWorkBuddy();
+        RenderMuse();
         RenderPublicNews();
     }
 
@@ -313,7 +314,9 @@ public partial class StatusPanelWindow : Window
     private void RenderWorkBuddy()
     {
         WorkBuddyBalanceGrid.Visibility = Visibility.Collapsed;
+        WorkBuddyCycleText.Visibility = Visibility.Collapsed;
         WorkBuddyStatusText.Visibility = Visibility.Visible;
+        WorkBuddyStatusText.Foreground = Foreground;
 
         switch (_store.WorkBuddyStatus.Kind)
         {
@@ -329,6 +332,11 @@ public partial class StatusPanelWindow : Window
                 WorkBuddyActionButton.Content = "断开";
                 WorkBuddyStatusText.Text = "正在读取积分…";
                 break;
+            case WorkBuddyStatusKind.Expired:
+                WorkBuddyActionButton.Content = "断开";
+                WorkBuddyStatusText.Text = "登录已过期，请断开后重新连接";
+                WorkBuddyStatusText.Foreground = System.Windows.Media.Brushes.DarkOrange;
+                break;
             case WorkBuddyStatusKind.Unavailable:
                 WorkBuddyActionButton.Content = "断开";
                 WorkBuddyStatusText.Text = "积分暂不可用，可断开后重新连接";
@@ -338,10 +346,127 @@ public partial class StatusPanelWindow : Window
                 WorkBuddyStatusText.Visibility = Visibility.Collapsed;
                 WorkBuddyBalanceGrid.Visibility = Visibility.Visible;
                 var bal = _store.WorkBuddyStatus.Balance!;
+                WorkBuddyBalanceLabel.Text = string.IsNullOrEmpty(bal.PackageName)
+                    ? "剩余积分"
+                    : $"剩余积分 · {bal.PackageName}";
                 var rem = bal.Remaining.ToString("0.##", CultureInfo.InvariantCulture);
                 WorkBuddyBalanceText.Text = bal.Total.HasValue
                     ? $"{rem} / {bal.Total.Value.ToString("0.##", CultureInfo.InvariantCulture)}"
                     : rem;
+                if (bal.CycleEnd.HasValue)
+                {
+                    WorkBuddyCycleText.Text = bal.CycleEnd.Value <= DateTimeOffset.UtcNow
+                        ? "周期已到期，请刷新确认"
+                        : $"周期到期：{bal.CycleEnd.Value.LocalDateTime:M月d日 HH:mm}";
+                    WorkBuddyCycleText.Visibility = Visibility.Visible;
+                }
+                break;
+        }
+    }
+
+    private void RenderMuse()
+    {
+        MuseDetailsPanel.Children.Clear();
+        MuseDetailsPanel.Visibility = Visibility.Collapsed;
+        MuseStatusText.Visibility = Visibility.Visible;
+        MuseStatusText.Foreground = Foreground;
+
+        switch (_store.MuseStatus.Kind)
+        {
+            case MuseStatusKind.Disconnected:
+                MuseActionButton.Content = "连接";
+                MuseStatusText.Text = "网页授权后查询 Muse Code 额度，凭据保存在本机加密存储";
+                break;
+            case MuseStatusKind.Connecting:
+                MuseActionButton.Content = "取消";
+                MuseStatusText.Text = string.IsNullOrEmpty(_store.MuseStatus.UserCode)
+                    ? "请在浏览器中完成 Meta Muse 授权"
+                    : $"请在浏览器中完成 Meta Muse 授权（授权码：{_store.MuseStatus.UserCode}）";
+                break;
+            case MuseStatusKind.Loading:
+                MuseActionButton.Content = "断开";
+                MuseStatusText.Text = "正在读取额度…";
+                break;
+            case MuseStatusKind.Expired:
+                MuseActionButton.Content = "断开";
+                MuseStatusText.Text = "登录已过期，请断开后重新连接";
+                MuseStatusText.Foreground = System.Windows.Media.Brushes.DarkOrange;
+                break;
+            case MuseStatusKind.Unavailable:
+                MuseActionButton.Content = "断开";
+                MuseStatusText.Text = "额度暂不可用，可断开后重新连接";
+                break;
+            case MuseStatusKind.Ready when _store.MuseStatus.Summary is { } summary:
+                MuseActionButton.Content = "断开";
+                MuseStatusText.Visibility = Visibility.Collapsed;
+                MuseDetailsPanel.Visibility = Visibility.Visible;
+
+                if (!string.IsNullOrEmpty(summary.TierName))
+                {
+                    MuseDetailsPanel.Children.Add(new TextBlock
+                    {
+                        Text = summary.TierName,
+                        FontSize = 11,
+                        Opacity = 0.7,
+                        Margin = new Thickness(0, 0, 0, 3)
+                    });
+                }
+
+                if (summary.RequirePayment)
+                {
+                    MuseDetailsPanel.Children.Add(new TextBlock
+                    {
+                        Text = "当前账户需要完成付款方式设置",
+                        FontSize = 11,
+                        Foreground = System.Windows.Media.Brushes.DarkOrange,
+                        Margin = new Thickness(0, 0, 0, 3)
+                    });
+                }
+
+                if (summary.Windows.Count == 0)
+                {
+                    MuseDetailsPanel.Children.Add(new TextBlock
+                    {
+                        Text = summary.IsActive ? "订阅已激活，暂无使用记录" : "当前未激活 Muse 订阅",
+                        FontSize = 12,
+                        Opacity = 0.7
+                    });
+                }
+                else
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    foreach (var w in summary.Windows)
+                    {
+                        var itemPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+                        var row = new Grid();
+                        row.Children.Add(new TextBlock
+                        {
+                            Text = $"{w.Label}额度",
+                            FontSize = 12,
+                            HorizontalAlignment = System.Windows.HorizontalAlignment.Left
+                        });
+                        row.Children.Add(new TextBlock
+                        {
+                            Text = $"{w.Remaining}% 剩余",
+                            FontSize = 12,
+                            HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+                        });
+                        itemPanel.Children.Add(row);
+
+                        if (w.ResetsAt.HasValue)
+                        {
+                            itemPanel.Children.Add(new TextBlock
+                            {
+                                Text = w.ResetsAt.Value <= now
+                                    ? "恢复时间已到，等待服务刷新"
+                                    : $"恢复：{w.ResetsAt.Value.LocalDateTime:M月d日 HH:mm}",
+                                FontSize = 11,
+                                Opacity = 0.7
+                            });
+                        }
+                        MuseDetailsPanel.Children.Add(itemPanel);
+                    }
+                }
                 break;
         }
     }
@@ -497,6 +622,19 @@ public partial class StatusPanelWindow : Window
                 break;
             default:
                 _store.DisconnectWorkBuddy();
+                break;
+        }
+    }
+
+    private void OnMuseActionClick(object sender, RoutedEventArgs e)
+    {
+        switch (_store.MuseStatus.Kind)
+        {
+            case MuseStatusKind.Disconnected:
+                _store.ConnectMuse();
+                break;
+            default:
+                _store.DisconnectMuse();
                 break;
         }
     }

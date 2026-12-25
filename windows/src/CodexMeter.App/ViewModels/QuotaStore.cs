@@ -19,6 +19,7 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     private readonly HybridQuotaProvider _provider;
     private readonly AntigravityQuotaService _antigravity = new();
     private readonly WorkBuddyQuotaService _workBuddy = new();
+    private readonly MuseQuotaService _muse = new();
     private readonly PublicResetNewsService _publicNews = new();
     private readonly SpeechBroadcastService _speech = new();
     private readonly NotificationBalloonService _notifications;
@@ -41,6 +42,9 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     private CancellationTokenSource? _workBuddyCts;
     private int _workBuddyGeneration;
     private DateTimeOffset? _lastWorkBuddyRefresh;
+    private CancellationTokenSource? _museCts;
+    private int _museGeneration;
+    private DateTimeOffset? _lastMuseRefresh;
     private Task? _antigravityTask;
     private DateTimeOffset? _lastAntigravityRefresh;
     private DateTimeOffset? _lastAntigravityReadyAt;
@@ -65,6 +69,7 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     private AntigravitySource _antigravitySource = AntigravitySource.Unavailable;
     private bool _antigravityIsStale;
     private WorkBuddyStatus _workBuddyStatus = WorkBuddyStatus.Loading;
+    private MuseStatus _museStatus = MuseStatus.Loading;
     private string? _settingsMessage;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -113,6 +118,7 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     public AntigravitySource AntigravitySource { get => _antigravitySource; private set => SetField(ref _antigravitySource, value); }
     public bool AntigravityIsStale { get => _antigravityIsStale; private set => SetField(ref _antigravityIsStale, value); }
     public WorkBuddyStatus WorkBuddyStatus { get => _workBuddyStatus; private set => SetField(ref _workBuddyStatus, value); }
+    public MuseStatus MuseStatus { get => _museStatus; private set => SetField(ref _museStatus, value); }
     public string? SettingsMessage { get => _settingsMessage; set => SetField(ref _settingsMessage, value); }
 
     public void Start()
@@ -129,6 +135,7 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     {
         RefreshAntigravity(forceExternal);
         RefreshWorkBuddy(forceExternal);
+        RefreshMuse(forceExternal);
 
         if (_isRefreshing || _codexRefreshTask is { IsCompleted: false }) return;
         IsRefreshing = true;
@@ -302,6 +309,79 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         });
     }
 
+    public void ConnectMuse()
+    {
+        _museCts?.Cancel();
+        _museCts?.Dispose();
+        _museCts = new CancellationTokenSource();
+        var ct = _museCts.Token;
+        var gen = ++_museGeneration;
+        MuseStatus = MuseStatus.Connecting(null);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var (deviceCode, userCode, verificationUri, interval) = await _muse.BeginLoginAsync(ct);
+                ct.ThrowIfCancellationRequested();
+                _dispatcher.Invoke(() =>
+                {
+                    if (gen != _museGeneration) return;
+                    MuseStatus = MuseStatus.Connecting(userCode);
+                });
+                Process.Start(new ProcessStartInfo(verificationUri.ToString()) { UseShellExecute = true });
+                await _muse.CompleteLoginAsync(deviceCode, interval, ct);
+                var result = await _muse.FetchAsync(ct);
+                _dispatcher.Invoke(() =>
+                {
+                    if (gen != _museGeneration) return;
+                    MuseStatus = result;
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled by user or newer request.
+            }
+            catch
+            {
+                _dispatcher.Invoke(() =>
+                {
+                    if (gen != _museGeneration) return;
+                    MuseStatus = MuseStatus.Unavailable;
+                });
+            }
+        }, ct);
+    }
+
+    public void DisconnectMuse()
+    {
+        _museCts?.Cancel();
+        _museCts?.Dispose();
+        _museCts = null;
+        _lastMuseRefresh = null;
+        var gen = ++_museGeneration;
+        MuseStatus = MuseStatus.Loading;
+
+        _ = Task.Run(() =>
+        {
+            bool success;
+            try
+            {
+                _muse.Disconnect();
+                success = true;
+            }
+            catch
+            {
+                success = false;
+            }
+            _dispatcher.Invoke(() =>
+            {
+                if (gen != _museGeneration) return;
+                MuseStatus = success ? MuseStatus.Disconnected : MuseStatus.Unavailable;
+            });
+        });
+    }
+
     public void CopyDiagnostics()
     {
         var exePath = Environment.ProcessPath ?? "unknown";
@@ -318,13 +398,24 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
             WorkBuddyStatusKind.Disconnected => "disconnected",
             WorkBuddyStatusKind.Connecting => "connecting",
             WorkBuddyStatusKind.Loading => "loading",
+            WorkBuddyStatusKind.Expired => "expired",
             WorkBuddyStatusKind.Unavailable => "unavailable",
             WorkBuddyStatusKind.Ready => "ready",
             _ => "unknown"
         };
+        var museText = MuseStatus.Kind switch
+        {
+            MuseStatusKind.Disconnected => "disconnected",
+            MuseStatusKind.Connecting => "connecting",
+            MuseStatusKind.Loading => "loading",
+            MuseStatusKind.Expired => "expired",
+            MuseStatusKind.Unavailable => "unavailable",
+            MuseStatusKind.Ready => $"ready ({MuseStatus.Summary?.Windows.Count ?? 0} windows)",
+            _ => "unknown"
+        };
 
         var text = $"""
-            Codex 额度 0.4.6 (20) [Windows]
+            Codex 额度 0.5.0 (21) [Windows]
             Path: {exePath}
             Status: {Snapshot.DiagnosticText}
             Source: {Snapshot.SourceName}
@@ -334,6 +425,7 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
             Remaining: {(Snapshot.IsUnavailable ? "unknown" : $"{Snapshot.RemainingPercent}%")}
             Antigravity: {agText}
             WorkBuddy: {wbText}
+            Muse: {museText}
             """;
 
         System.Windows.Clipboard.SetText(text);
@@ -415,6 +507,26 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
             {
                 if (gen != _workBuddyGeneration) return;
                 WorkBuddyStatus = result;
+            });
+        });
+    }
+
+    private void RefreshMuse(bool force)
+    {
+        if (_museCts is not null && MuseStatus.Kind == MuseStatusKind.Connecting) return;
+        var now = DateTimeOffset.UtcNow;
+        if (!force && _lastMuseRefresh.HasValue && (now - _lastMuseRefresh.Value).TotalSeconds < 60)
+            return;
+
+        _lastMuseRefresh = now;
+        var gen = _museGeneration;
+        _ = Task.Run(async () =>
+        {
+            var result = await _muse.FetchAsync();
+            _dispatcher.Invoke(() =>
+            {
+                if (gen != _museGeneration) return;
+                MuseStatus = result;
             });
         });
     }
@@ -629,8 +741,11 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         _sessionWatchers.Clear();
         _workBuddyCts?.Cancel();
         _workBuddyCts?.Dispose();
+        _museCts?.Cancel();
+        _museCts?.Dispose();
         _antigravity.Dispose();
         _workBuddy.Dispose();
+        _muse.Dispose();
         _publicNews.Dispose();
         _speech.Dispose();
     }

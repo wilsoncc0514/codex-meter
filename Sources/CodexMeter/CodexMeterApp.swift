@@ -21,8 +21,8 @@ enum CodexMeterApp {
 
 private enum PanelMetrics {
     static let cardWidth: CGFloat = 360
-    static let cardHeight: CGFloat = 520
-    static let newsCardHeight: CGFloat = 600
+    static let cardHeight: CGFloat = 570
+    static let newsCardHeight: CGFloat = 640
     static let windowPadding: CGFloat = 14
     static let width: CGFloat = cardWidth + windowPadding * 2
     static let height: CGFloat = cardHeight + windowPadding * 2
@@ -387,6 +387,13 @@ struct StatusPanelView: View {
                             )
                             Divider()
                             WorkBuddyQuotaView(status: store.workBuddyStatus, connect: store.connectWorkBuddy, disconnect: store.disconnectWorkBuddy)
+                            Divider()
+                            MuseQuotaView(
+                                status: store.museStatus,
+                                connect: store.connectMuse,
+                                connectWithToken: store.connectMuseWithToken,
+                                disconnect: store.disconnectMuse
+                            )
                             if store.publicNewsEnabled {
                                 Divider()
                                 PublicResetNewsView(state: store.publicNewsState)
@@ -956,6 +963,7 @@ final class QuotaStore: ObservableObject {
     @Published private(set) var antigravitySource: AntigravitySource = .unavailable
     @Published private(set) var antigravityIsStale = false
     @Published private(set) var workBuddyStatus: WorkBuddyStatus = .loading
+    @Published private(set) var museStatus: MuseStatus = .loading
 
     private var timer: Timer?
     private var voiceTimer: Timer?
@@ -976,9 +984,13 @@ final class QuotaStore: ObservableObject {
     private let publicNews = PublicResetNewsService()
     private let antigravity = AntigravityQuotaService()
     private let workBuddy = WorkBuddyQuotaService()
+    private let muse = MuseQuotaService()
     private var workBuddyTask: Task<Void, Never>?
     private var workBuddyGeneration = 0
     private var lastWorkBuddyRefresh: Date?
+    private var museTask: Task<Void, Never>?
+    private var museGeneration = 0
+    private var lastMuseRefresh: Date?
     private var antigravityTask: Task<Void, Never>?
     private var lastAntigravityRefresh: Date?
     private var lastAntigravityReadyAt: Date?
@@ -1042,6 +1054,7 @@ final class QuotaStore: ObservableObject {
     func refresh(forceExternal: Bool = false) {
         refreshAntigravity(force: forceExternal)
         refreshWorkBuddy(force: forceExternal)
+        refreshMuse(force: forceExternal)
         guard isRefreshing == false else { return }
         isRefreshing = true
         let provider = provider
@@ -1111,6 +1124,84 @@ final class QuotaStore: ObservableObject {
             guard let self, generation == self.workBuddyGeneration else { return }
             self.workBuddyStatus = success ? .disconnected : .unavailable
             self.workBuddyTask = nil
+        }
+    }
+
+    private func refreshMuse(force: Bool = false) {
+        guard museTask == nil else { return }
+        if !force, let lastMuseRefresh, Date().timeIntervalSince(lastMuseRefresh) < 60 { return }
+        lastMuseRefresh = Date()
+        let generation = museGeneration
+        museTask = Task { [weak self, muse] in
+            let result = await muse.fetch()
+            guard let self, generation == self.museGeneration else { return }
+            self.museStatus = result
+            self.museTask = nil
+        }
+    }
+
+    func connectMuse() {
+        museTask?.cancel()
+        museGeneration += 1
+        let generation = museGeneration
+        museStatus = .connecting(userCode: nil, verificationURL: nil)
+        museTask = Task { [weak self, muse] in
+            do {
+                let auth = try await muse.beginLogin()
+                try Task.checkCancellation()
+                await MainActor.run {
+                    guard let self, generation == self.museGeneration else { return }
+                    self.museStatus = .connecting(userCode: auth.userCode, verificationURL: auth.verificationURL)
+                }
+                guard NSWorkspace.shared.open(auth.verificationURL) else { throw CancellationError() }
+                try await muse.completeLogin(deviceCode: auth.deviceCode, interval: auth.interval)
+                let result = await muse.fetch()
+                guard let self, generation == self.museGeneration else { return }
+                self.museStatus = result
+                self.museTask = nil
+            } catch {
+                guard let self, generation == self.museGeneration else { return }
+                self.museStatus = .unavailable
+                self.museTask = nil
+            }
+        }
+    }
+
+    func connectMuseWithToken(_ rawToken: String) {
+        museTask?.cancel()
+        museGeneration += 1
+        let generation = museGeneration
+        museStatus = .loading
+        museTask = Task { [weak self, muse] in
+            do {
+                let summary = try await muse.connectWithManualToken(rawToken)
+                guard let self, generation == self.museGeneration else { return }
+                self.museStatus = .ready(summary)
+                self.museTask = nil
+            } catch MuseQuotaService.Failure.expired {
+                guard let self, generation == self.museGeneration else { return }
+                self.museStatus = .expired
+                self.museTask = nil
+            } catch {
+                guard let self, generation == self.museGeneration else { return }
+                self.museStatus = .unavailable
+                self.museTask = nil
+            }
+        }
+    }
+
+    func disconnectMuse() {
+        museTask?.cancel()
+        lastMuseRefresh = nil
+        museGeneration += 1
+        let generation = museGeneration
+        museStatus = .loading
+        museTask = Task { [weak self, muse] in
+            let success: Bool
+            do { try await muse.disconnect(); success = true } catch { success = false }
+            guard let self, generation == self.museGeneration else { return }
+            self.museStatus = success ? .disconnected : .unavailable
+            self.museTask = nil
         }
     }
 
@@ -1404,8 +1495,17 @@ final class QuotaStore: ObservableObject {
         case .disconnected: "disconnected"
         case .connecting: "connecting"
         case .loading: "loading"
+        case .expired: "expired"
         case .unavailable: "unavailable"
         case .ready: "ready"
+        }
+        let museDiagnostic: String = switch museStatus {
+        case .disconnected: "disconnected"
+        case .connecting: "connecting"
+        case .loading: "loading"
+        case .expired: "expired"
+        case .unavailable: "unavailable"
+        case let .ready(summary): "ready (\(summary.windows.count) windows)"
         }
         let text = """
         Codex 额度 \(version) (\(build))
@@ -1418,6 +1518,7 @@ final class QuotaStore: ObservableObject {
         Remaining: \(snapshot.isUnavailable ? "unknown" : "\(snapshot.remainingPercent)%")
         Antigravity: \(antigravityDiagnostic)
         WorkBuddy: \(workBuddyDiagnostic)
+        Muse: \(museDiagnostic)
         """
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)

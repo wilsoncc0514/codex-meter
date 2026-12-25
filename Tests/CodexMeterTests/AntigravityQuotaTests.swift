@@ -72,6 +72,18 @@ struct AntigravityQuotaTests {
         #expect(windows[0].remaining == 45)
     }
 
+    @Test func mergesSameFamilyModelsWithIdenticalQuotaInUserStatusWithoutMergingDistinctFamilies() throws {
+        let json = #"{"userStatus":{"cascadeModelConfigData":{"clientModelConfigs":[{"label":"Gemini 3 Pro (High)","quotaInfo":{"remainingFraction":0.8,"resetTime":"2026-12-24T12:00:00Z"}},{"label":"Gemini 3 Pro (Low)","quotaInfo":{"remainingFraction":0.8,"resetTime":"2026-12-24T12:00:00Z"}},{"label":"Gemini 3 Flash","quotaInfo":{"remainingFraction":1.0}},{"label":"Claude Sonnet 4.5","quotaInfo":{"remainingFraction":0.8,"resetTime":"2026-12-24T12:00:00Z"}},{"label":"Claude Opus 4.5","quotaInfo":{"remainingFraction":0.8,"resetTime":"2026-12-24T12:00:00Z"}}]}}}"#
+        let windows = try AntigravityQuotaService.parseUserStatus(Data(json.utf8))
+        #expect(windows.count == 3)
+        #expect(windows[0].group == "Gemini（2 个模型）")
+        #expect(windows[0].remaining == 80)
+        #expect(windows[1].group == "Gemini 3 Flash")
+        #expect(windows[1].remaining == 100)
+        #expect(windows[2].group == "Claude（2 个模型）")
+        #expect(windows[2].remaining == 80)
+    }
+
     @Test func discoversNewestLiveDaemonFilesEvenPastSixteenStaleFiles() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("ag-daemon-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)

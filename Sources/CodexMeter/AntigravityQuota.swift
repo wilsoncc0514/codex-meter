@@ -160,14 +160,71 @@ actor AntigravityQuotaService {
         let formatter = ISO8601DateFormatter()
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return (response.userStatus?.cascadeModelConfigData?.clientModelConfigs ?? []).prefix(50).compactMap { config in
-            guard let quota = config.quotaInfo, quota.disabled != true,
-                  let fraction = quota.remainingFraction, fraction.isFinite, (0...1).contains(fraction),
-                  let name = config.label ?? config.modelId ?? config.modelOrAlias?.model, !name.isEmpty else { return nil }
-            let reset = quota.resetTime.flatMap { fractional.date(from: $0) ?? formatter.date(from: $0) }
-            return AntigravityWindow(group: String(name.prefix(80)), window: "模型额度（降级）",
-                                     remaining: Int((fraction * 100).rounded()), reset: reset)
+
+        struct RawModelItem {
+            let name: String
+            let family: String
+            let remaining: Int
+            let reset: Date?
         }
+
+        let rawItems: [RawModelItem] = (response.userStatus?.cascadeModelConfigData?.clientModelConfigs ?? [])
+            .prefix(50)
+            .compactMap { config in
+                guard let quota = config.quotaInfo, quota.disabled != true,
+                      let fraction = quota.remainingFraction, fraction.isFinite, (0...1).contains(fraction),
+                      let name = config.label ?? config.modelId ?? config.modelOrAlias?.model, !name.isEmpty else {
+                    return nil
+                }
+                let trimmed = String(name.prefix(80))
+                let reset = quota.resetTime.flatMap { fractional.date(from: $0) ?? formatter.date(from: $0) }
+                let remaining = Int((fraction * 100).rounded())
+                return RawModelItem(
+                    name: trimmed,
+                    family: modelFamilyKey(for: trimmed),
+                    remaining: remaining,
+                    reset: reset
+                )
+            }
+
+        struct BucketKey: Hashable {
+            let family: String
+            let remaining: Int
+            let resetEpoch: Int64?
+        }
+
+        var orderedKeys: [BucketKey] = []
+        var grouped: [BucketKey: [RawModelItem]] = [:]
+        for item in rawItems {
+            let epoch = item.reset.map { Int64($0.timeIntervalSince1970.rounded()) }
+            let key = BucketKey(family: item.family, remaining: item.remaining, resetEpoch: epoch)
+            if grouped[key] == nil {
+                orderedKeys.append(key)
+                grouped[key] = []
+            }
+            grouped[key]?.append(item)
+        }
+
+        return orderedKeys.compactMap { key in
+            guard let items = grouped[key], let first = items.first else { return nil }
+            let displayGroup = items.count == 1
+                ? first.name
+                : "\(first.family)（\(items.count) 个模型）"
+            return AntigravityWindow(
+                group: String(displayGroup.prefix(80)),
+                window: "模型额度（降级）",
+                remaining: first.remaining,
+                reset: first.reset
+            )
+        }
+    }
+
+    private static func modelFamilyKey(for name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("gemini") { return "Gemini" }
+        if lower.contains("claude") { return "Claude" }
+        if lower.contains("gpt") { return "GPT" }
+        return name
     }
 
     static func discoverEndpoints(

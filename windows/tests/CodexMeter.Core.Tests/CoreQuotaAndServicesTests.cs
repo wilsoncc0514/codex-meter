@@ -96,6 +96,42 @@ public sealed class CoreQuotaAndServicesTests
     }
 
     [Fact]
+    public void WorkBuddyParserParsesCycleEndAndPackageNameAndIgnoresMalformedDate()
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T00:00:00Z");
+        const string json = """
+            {"code":0,"data":{"Packages":[{"PackageName":"Pro 月卡","CapacityUnit":"credits","CycleRemainCapacity":80,"CycleTotalCapacity":100,"CycleFrozenCapacity":null,"CycleEndTime":"2026-12-31T23:59:59Z"},{"PackageName":"赠送积分","CapacityUnit":"credits","CycleRemainCapacity":10,"CycleTotalCapacity":20,"ExpireTime":"invalid-date"}]}}
+            """;
+
+        var balance = WorkBuddyParser.ParseSummary(json, now);
+        Assert.Equal(90, balance.Remaining);
+        Assert.Equal(120, balance.Total);
+        Assert.Equal("Pro 月卡", balance.PackageName);
+        Assert.NotNull(balance.CycleEnd);
+    }
+
+    [Fact]
+    public void MuseParserParsesWindowsAndValidatesTrustedVerificationUris()
+    {
+        const string json = """
+            {"require_payment":false,"is_subs_active":true,"subs_tier_name":"Muse Code Everyday Usage","subs_usage":{"window":{"used_percent":18,"window_duration_mins":300,"resets_at":1798000000},"weekly":{"used_percent":24,"resets_at":1798300000}}}
+            """;
+
+        var summary = MuseParser.ParseSummary(json);
+        Assert.True(summary.IsActive);
+        Assert.False(summary.RequirePayment);
+        Assert.Equal("Muse Code Everyday Usage", summary.TierName);
+        Assert.Equal(2, summary.Windows.Count);
+        Assert.Equal("5 小时", summary.Windows[0].Label);
+        Assert.Equal(82, summary.Windows[0].Remaining);
+        Assert.Equal("周", summary.Windows[1].Label);
+        Assert.Equal(76, summary.Windows[1].Remaining);
+
+        Assert.True(MuseParser.IsTrustedVerificationUri(new Uri("https://auth.meta.com/device")));
+        Assert.False(MuseParser.IsTrustedVerificationUri(new Uri("https://evil-meta.com/device")));
+    }
+
+    [Fact]
     public void PublicResetNewsParsesEventsAndBoundsRetryAfter()
     {
         var now = DateTimeOffset.Parse("2026-10-28T02:00:00Z");

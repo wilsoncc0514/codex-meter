@@ -175,7 +175,7 @@ public static class AntigravityQuotaParser
         var dto = JsonSerializer.Deserialize<UserStatusResponseDto>(json, JsonOptions)
             ?? throw new JsonException("Empty user status response");
         var configs = dto.UserStatus?.CascadeModelConfigData?.ClientModelConfigs ?? [];
-        var result = new List<AntigravityWindow>();
+        var raw = new List<(string Name, string Family, int Remaining, DateTimeOffset? Reset)>();
 
         foreach (var config in configs.Take(50))
         {
@@ -188,12 +188,31 @@ public static class AntigravityQuotaParser
             var name = config.Label ?? config.ModelId ?? config.ModelOrAlias?.Model;
             if (string.IsNullOrWhiteSpace(name)) continue;
 
+            var trimmed = Truncate(name, 80);
             var reset = ParseTimestamp(quota.ResetTime);
             var remaining = (int)Math.Round(fraction * 100.0, MidpointRounding.AwayFromZero);
-            result.Add(new AntigravityWindow(Truncate(name, 80), "模型额度（降级）", remaining, reset));
+            raw.Add((trimmed, ModelFamilyKey(trimmed), remaining, reset));
         }
 
-        return result;
+        return raw
+            .GroupBy(item => (item.Family, item.Remaining, ResetEpoch: item.Reset?.ToUnixTimeSeconds()))
+            .Select(group =>
+            {
+                var first = group.First();
+                var count = group.Count();
+                var displayGroup = count == 1 ? first.Name : Truncate($"{first.Family}（{count} 个模型）", 80);
+                return new AntigravityWindow(displayGroup, "模型额度（降级）", first.Remaining, first.Reset);
+            })
+            .ToList();
+    }
+
+    private static string ModelFamilyKey(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        if (lower.Contains("gemini", StringComparison.Ordinal)) return "Gemini";
+        if (lower.Contains("claude", StringComparison.Ordinal)) return "Claude";
+        if (lower.Contains("gpt", StringComparison.Ordinal)) return "GPT";
+        return name;
     }
 
     public static IReadOnlyList<AntigravityEndpoint> DiscoverEndpoints(
