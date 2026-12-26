@@ -17,6 +17,13 @@ internal static class Win32Native
     public const uint SWP_HIDEWINDOW = 0x0080;
 
     public static readonly IntPtr HWND_TOPMOST = new(-1);
+    public const uint GA_ROOT = 2;
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(System.Drawing.Point point);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
     public const uint ABM_GETSTATE = 0x00000004;
     public const uint ABM_GETTASKBARPOS = 0x00000005;
@@ -117,6 +124,10 @@ internal static class Win32Native
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsIconic(IntPtr hwnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

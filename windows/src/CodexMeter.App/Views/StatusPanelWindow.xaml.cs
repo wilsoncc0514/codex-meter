@@ -44,7 +44,6 @@ public partial class StatusPanelWindow : Window
             return;
         }
 
-        _store.NoteUserActivity();
         _store.Refresh(forceExternal: true);
 
         Height = _store.PublicNewsEnabled ? 640 : 570;
@@ -110,7 +109,7 @@ public partial class StatusPanelWindow : Window
                 : SecondaryBrush());
 
         RefreshButton.IsEnabled = !_store.IsRefreshing;
-        RefreshButton.ToolTip = _store.IsRefreshing ? "正在通过 ChatGPT 查询额度" : "刷新额度";
+        RefreshButton.ToolTip = _store.IsRefreshing ? "正在通过 ChatGPT 查询额度" : "刷新额度（可能短暂打开 Muse 设置）";
         RefreshIconText.Text = _store.IsRefreshing ? "…" : "↻";
 
         LoginButton.Visibility = snap.RequiresCodexLogin ? Visibility.Visible : Visibility.Collapsed;
@@ -178,7 +177,7 @@ public partial class StatusPanelWindow : Window
         {
             ResetCreditsSummaryText.Text = "暂不可用";
             ResetCreditsSummaryText.Foreground = SecondaryBrush();
-            ResetCreditsEmptyText.Text = "未获取重置卡数据。请刷新；旧版接口、离线日志和额度缓存可能不提供此信息。";
+            ResetCreditsEmptyText.Text = "实时接口未返回重置卡数据，请稍后刷新。";
             ResetCreditsEmptyText.Visibility = Visibility.Visible;
             return;
         }
@@ -366,6 +365,7 @@ public partial class StatusPanelWindow : Window
 
     private void RenderMuse()
     {
+        PersonalUsageText.Text = _store.PersonalUsage;
         MuseDetailsPanel.Children.Clear();
         MuseDetailsPanel.Visibility = Visibility.Collapsed;
         MuseStatusText.Visibility = Visibility.Visible;
@@ -375,7 +375,7 @@ public partial class StatusPanelWindow : Window
         {
             case MuseStatusKind.Disconnected:
                 MuseActionButton.Content = "连接";
-                MuseStatusText.Text = "网页授权后查询 Muse Code 额度，凭据保存在本机加密存储";
+                MuseStatusText.Text = "编程订阅单独授权，个人版无需连接";
                 break;
             case MuseStatusKind.Connecting:
                 MuseActionButton.Content = "取消";
@@ -593,8 +593,7 @@ public partial class StatusPanelWindow : Window
 
     private void OnRefreshClick(object sender, RoutedEventArgs e)
     {
-        _store.NoteUserActivity();
-        _store.Refresh(forceExternal: true);
+        _store.RefreshManually();
     }
 
     private void OnMoreClick(object sender, RoutedEventArgs e) => MorePopup.IsOpen = !MorePopup.IsOpen;

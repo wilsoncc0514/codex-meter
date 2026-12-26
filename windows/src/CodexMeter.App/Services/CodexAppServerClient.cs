@@ -57,7 +57,30 @@ public sealed class CodexAppServerException : Exception
 public static class CodexWindowsExecutableLocator
 {
     public static string FailureDetails =>
-        "只检查官方 Codex / ChatGPT 桌面端安装目录，不搜索任意独立 PATH CLI";
+        "未在桌面端、应用包、用户安装目录或 PATH 中找到 CLI";
+
+    private static string? _packageCli;
+
+    private static string? ResolvePackageCli()
+    {
+        if (File.Exists(_packageCli)) return _packageCli;
+        try
+        {
+            using var ps = Process.Start(new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments = "-NoProfile -NonInteractive -Command \"(Get-AppxPackage OpenAI.Codex | Select-Object -First 1).InstallLocation\"",
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+            });
+            if (ps == null) return null;
+            if (!ps.WaitForExit(6000)) { ps.Kill(); return null; }
+            var root = ps.StandardOutput.ReadToEnd().Trim();
+            if (Path.IsPathFullyQualified(root))
+                _packageCli = Path.Combine(root, @"app\resources\codex.exe");
+        }
+        catch (Exception ex) { MeterLog.Write($"包定位失败: {ex.GetType().Name}"); }
+        return File.Exists(_packageCli) ? _packageCli : null;
+    }
 
     public static string? Resolve()
     {
@@ -76,6 +99,17 @@ public static class CodexWindowsExecutableLocator
             Path.Combine(programFiles, "ChatGPT"),
             Path.Combine(programFilesX86, "Codex")
         };
+
+        if (ResolvePackageCli() is { } cli) return cli;
+        var bin = Path.Combine(localAppData, @"OpenAI\Codex\bin");
+        candidateDirs.Add(bin);
+        try
+        {
+            if (Directory.Exists(bin))
+                candidateDirs.AddRange(Directory.GetDirectories(bin).OrderByDescending(Directory.GetLastWriteTimeUtc));
+        }
+        catch (Exception ex) { MeterLog.Write($"目录定位失败: {ex.GetType().Name}"); }
+        candidateDirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Where(Path.IsPathFullyQualified));
 
         // Check Microsoft Store MSIX package folders under ProgramFiles\WindowsApps\OpenAI.Codex_*
         var windowsApps = Path.Combine(programFiles, "WindowsApps");
@@ -274,7 +308,11 @@ public sealed class CodexAppServerClient
             else
                 WriteLine(new { id, method });
 
-            if (!tcs.Task.Wait(timeout))
+            try
+            {
+                return tcs.Task.WaitAsync(timeout).GetAwaiter().GetResult();
+            }
+            catch (TimeoutException)
             {
                 _pending.TryRemove(id, out _);
                 throw new CodexAppServerException(
@@ -284,7 +322,6 @@ public sealed class CodexAppServerClient
                     timeoutDuration: timeout);
             }
 
-            return tcs.Task.GetAwaiter().GetResult();
         }
 
         private void WriteLine(object payload)

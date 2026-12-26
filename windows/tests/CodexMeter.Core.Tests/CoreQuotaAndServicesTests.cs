@@ -53,8 +53,8 @@ public sealed class CoreQuotaAndServicesTests
         var futureReset = now.AddHours(3).ToUnixTimeSeconds();
         var lines = new[]
         {
-            $$"""{"timestamp":"2026-12-22T01:00:00Z","payload":{"rate_limits":{"limit_id":"codex","primary":{"used_percent":42,"resets_at":{{futureReset}},"window_minutes":300}}}}""",
-            $$"""{"timestamp":"2026-12-22T01:01:00Z","payload":{"rate_limits":{"limit_id":"codex","primary":{"used_percent":0,"resets_at":{{futureReset}},"window_minutes":300}}}}"""
+            $$"""{"timestamp":"2026-12-22T01:00:00Z","payload":{"rate_limits":{"limit_id":"codex","primary":{"used_percent":42,"resets_at":{{futureReset}},"window_minutes":300} } } }""",
+            $$"""{"timestamp":"2026-12-22T01:01:00Z","payload":{"rate_limits":{"limit_id":"codex","primary":{"used_percent":0,"resets_at":{{futureReset}},"window_minutes":300} } } }"""
         };
 
         var reading = new QuotaLogParser().Parse(lines, now);

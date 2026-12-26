@@ -120,16 +120,6 @@ public sealed class MuseQuotaService : IDisposable
     {
         try
         {
-            // 优先读本地用量文件（由用户的 Muse agent 定时写入，见 docs/muse-usage.md）
-            var localUsagePath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CodexMeter", "muse-usage.json");
-            if (File.Exists(localUsagePath))
-            {
-                var local = MuseParser.ParseLocalUsage(await File.ReadAllTextAsync(localUsagePath, ct));
-                if (local is not null) return MuseStatus.Ready(local);
-            }
-
             var creds = LoadCredentials();
             if (creds is null) return MuseStatus.Disconnected;
 

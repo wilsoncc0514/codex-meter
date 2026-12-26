@@ -28,6 +28,8 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex = new Mutex(true, @"Local\CodexMeter_SingleInstance", out var createdNew);
         if (!createdNew)
         {
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
             Shutdown();
             return;
         }
@@ -41,7 +43,11 @@ public partial class App : System.Windows.Application
         _trayIcon = CreateTrayIcon();
         balloonService.AttachTrayIcon(_trayIcon);
 
-        _pillWindow.Clicked += () => _panelWindow?.ToggleNearPill(_pillWindow);
+        _pillWindow.Clicked += () =>
+        {
+            if (_store.Snapshot.IsUnavailable) _store.Refresh();
+            else _panelWindow?.ToggleNearPill(_pillWindow);
+        };
         _pillWindow.RightClicked += ShowTrayContextMenu;
 
         _store.PropertyChanged += (_, args) =>
@@ -81,9 +87,14 @@ public partial class App : System.Windows.Application
                     _lastPlacement = placement;
                     _pillWindow.ApplyPlacement(placement);
                 }
+                else if (placement.IsVisible)
+                {
+                    _pillWindow.RestoreIfBehindTaskbar();
+                }
             });
         };
 
+        MeterLog.Write("启动，自动刷新间隔 5 分钟");
         _store.Start();
         var (initPref, initMin) = _pillWindow.MeasureDesiredWidths();
         _taskbarMonitor.UpdateDesiredSize(initPref, initMin, 30);
@@ -99,9 +110,10 @@ public partial class App : System.Windows.Application
         });
         menu.Items.Add("立即刷新", null, (_, _) =>
         {
-            _store?.NoteUserActivity();
-            _store?.Refresh(forceExternal: true);
+            _store?.RefreshManually();
         });
+        menu.Items.Add("查看错误日志", null, (_, _) =>
+            System.Diagnostics.Process.Start("notepad.exe", $"\"{MeterLog.LogPath}\""));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出 Codex 额度", null, (_, _) => Shutdown());
 

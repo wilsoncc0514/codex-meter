@@ -31,12 +31,16 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     private readonly HashSet<int> _notifiedLevels = [];
     private readonly List<string> _notifiedRecoveryFingerprints;
 
+    private readonly DispatcherTimer _musePoll;
+    private Task<string>? _desktopRead;
+    private long _pendingManualUntil;
+    private readonly MuseDesktop _desktop = new();
+    private string _personalUsage = "正在检查 Muse 使用情况…";
+    public string PersonalUsage { get => _personalUsage; private set => SetField(ref _personalUsage, value); }
     private readonly DispatcherTimer _mainTimer;
     private readonly DispatcherTimer _voiceTimer;
     private readonly DispatcherTimer _publicNewsTimer;
-    private readonly DispatcherTimer _transientRetryTimer;
     private readonly DispatcherTimer _recoveryConfirmTimer;
-    private readonly List<FileSystemWatcher> _sessionWatchers = [];
     private readonly Dispatcher _dispatcher;
 
     private CancellationTokenSource? _workBuddyCts;
@@ -51,9 +55,6 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     private Task? _publicNewsTask;
     private Task? _codexRefreshTask;
 
-    private DateTimeOffset _lastActivity = DateTimeOffset.UtcNow;
-    private DateTimeOffset? _lastQuotaChange;
-    private DateTimeOffset? _lastAutomaticCheck;
     private bool _speakAfterRefresh;
 
     private QuotaSnapshot _snapshot = QuotaSnapshot.Unavailable();
@@ -79,7 +80,7 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     {
         _dispatcher = dispatcher;
         _notifications = notifications;
-        _provider = new HybridQuotaProvider(_settings);
+        _provider = new HybridQuotaProvider();
 
         var saved = _settings.Current;
         _publicNewsEnabled = saved.PublicNewsEnabled;
@@ -89,8 +90,10 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         _notifiedRecoveryFingerprints = [.. saved.NotifiedRecoveryFingerprints];
         _launchAtLoginEnabled = LaunchAtLoginService.IsEnabled();
 
-        _mainTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromSeconds(60) };
-        _mainTimer.Tick += (_, _) => OnMainTimerTick();
+        _musePoll = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(10) };
+        _musePoll.Tick += (_, _) => ReadMuseDesktop();
+        _mainTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMinutes(5) };
+        _mainTimer.Tick += (_, _) => Refresh();
 
         _voiceTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher);
         _voiceTimer.Tick += (_, _) => RequestVoiceBroadcast();
@@ -98,8 +101,6 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         _publicNewsTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMinutes(15) };
         _publicNewsTimer.Tick += (_, _) => RefreshPublicNews();
 
-        _transientRetryTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromSeconds(10) };
-        _transientRetryTimer.Tick += (_, _) => { _transientRetryTimer.Stop(); Refresh(); };
 
         _recoveryConfirmTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromSeconds(8) };
         _recoveryConfirmTimer.Tick += (_, _) => { _recoveryConfirmTimer.Stop(); Refresh(); };
@@ -125,16 +126,18 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     {
         Refresh(forceExternal: true);
         if (_publicNewsEnabled) StartPublicNews();
-        StartSessionWatchers();
         _mainTimer.Start();
+        _musePoll.Start();
     }
 
-    public void NoteUserActivity() => _lastActivity = DateTimeOffset.UtcNow;
 
-    public void Refresh(bool forceExternal = false)
+    public void RefreshManually() => Refresh(forceExternal: true, manualMuse: true);
+
+    public void Refresh(bool forceExternal = false, bool manualMuse = false)
     {
         RefreshAntigravity(forceExternal);
         RefreshWorkBuddy(forceExternal);
+        ReadMuseDesktop(manualMuse);
         RefreshMuse(forceExternal);
 
         if (_isRefreshing || _codexRefreshTask is { IsCompleted: false }) return;
@@ -432,20 +435,6 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         SettingsMessage = "诊断信息已复制（不含会话内容）";
     }
 
-    private void OnMainTimerTick()
-    {
-        var now = DateTimeOffset.UtcNow;
-        var isPowerSaver = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline
-            && SystemInformation.PowerStatus.BatteryLifePercent <= 0.20f;
-        var interval = RefreshPolicy.Interval(_lastActivity, _lastQuotaChange, isPowerSaver, now);
-
-        if (_lastAutomaticCheck is null || (now - _lastAutomaticCheck.Value) >= interval)
-        {
-            _lastAutomaticCheck = now;
-            Refresh();
-        }
-    }
-
     private void RefreshAntigravity(bool force)
     {
         if (_antigravityTask is { IsCompleted: false }) return;
@@ -511,6 +500,42 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         });
     }
 
+    private async void ReadMuseDesktop(bool manual = false)
+    {
+        if (_desktopRead is { IsCompleted: false })
+        {
+            // Coalesce a click during a passive scan, but never open a visible
+            // window on a delayed request once the user has moved on.
+            if (manual) _pendingManualUntil = Environment.TickCount64 + 3000;
+            return;
+        }
+        _pendingManualUntil = 0;
+        string result;
+        try
+        {
+            var read = _desktopRead = Task.Run(() => _desktop.ReadStatus(manual));
+            result = await read.WaitAsync(TimeSpan.FromSeconds(60));
+            if (read != _desktopRead) return;
+        }
+        catch (TimeoutException)
+        {
+            result = "读取 Muse 用量超时，等待后台重试";
+        }
+        catch (Exception ex)
+        {
+            result = $"读取失败（{ex.GetType().Name}），请重新打开 Muse 使用情况";
+        }
+        if (_dispatcher.HasShutdownStarted) return;
+        if (!manual && _pendingManualUntil > Environment.TickCount64)
+        {
+            ReadMuseDesktop(manual: true);
+            return;
+        }
+        if (result == PersonalUsage) return;
+        PersonalUsage = result;
+        MeterLog.Write("Muse 个人版：" + (result.Contains("文件同步") ? "读取同步文件" : result.Replace("\n", " · ")));
+    }
+
     private void RefreshMuse(bool force)
     {
         if (_museCts is not null && MuseStatus.Kind == MuseStatusKind.Connecting) return;
@@ -553,32 +578,11 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
 
     private void Apply(QuotaSnapshot newSnapshot)
     {
-        if (!newSnapshot.IsUnavailable &&
-            (Snapshot.RemainingPercent != newSnapshot.RemainingPercent ||
-             Snapshot.WeeklyRemainingPercent != newSnapshot.WeeklyRemainingPercent ||
-             Snapshot.ResetDate != newSnapshot.ResetDate ||
-             Snapshot.WeeklyResetDate != newSnapshot.WeeklyResetDate))
-        {
-            _lastQuotaChange = DateTimeOffset.UtcNow;
-        }
-
         EvaluateQuotaRecovery(newSnapshot);
         Snapshot = newSnapshot;
-        _settings.SaveCachedSnapshot(newSnapshot);
+        MeterLog.Write(newSnapshot.IsUnavailable ? $"失败: {newSnapshot.SourceNote}" :
+            $"实时成功 {newSnapshot.PrimaryWindowMinutes}m={newSnapshot.PercentText} 周={newSnapshot.WeeklyPercentText} 卡={newSnapshot.ResetCredits?.AvailableCount}");
         EvaluateNotifications();
-        UpdateTransientRefresh(newSnapshot);
-    }
-
-    private void UpdateTransientRefresh(QuotaSnapshot snap)
-    {
-        var needsFastRetry = snap.SourceName.Contains("实时查询异常", StringComparison.Ordinal) ||
-                             snap.SourceName == "实时接口暂时不可用";
-        if (!needsFastRetry)
-        {
-            _transientRetryTimer.Stop();
-            return;
-        }
-        if (!_transientRetryTimer.IsEnabled) _transientRetryTimer.Start();
     }
 
     private void EvaluateNotifications()
@@ -688,40 +692,6 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         _speech.Speak(text);
     }
 
-    private void StartSessionWatchers()
-    {
-        foreach (var root in SessionQuotaReader.DefaultRoots())
-        {
-            if (!Directory.Exists(root)) continue;
-            try
-            {
-                var watcher = new FileSystemWatcher(root, "*.jsonl")
-                {
-                    IncludeSubdirectories = true,
-                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName
-                };
-                FileSystemEventHandler handler = (_, _) => _dispatcher.BeginInvoke(() =>
-                {
-                    _lastActivity = DateTimeOffset.UtcNow;
-                    Refresh();
-                });
-                watcher.Changed += handler;
-                watcher.Created += handler;
-                watcher.Renamed += (_, _) => _dispatcher.BeginInvoke(() =>
-                {
-                    _lastActivity = DateTimeOffset.UtcNow;
-                    Refresh();
-                });
-                watcher.EnableRaisingEvents = true;
-                _sessionWatchers.Add(watcher);
-            }
-            catch
-            {
-                // Ignore watcher failure on inaccessible directories.
-            }
-        }
-    }
-
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
@@ -733,12 +703,10 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         _mainTimer.Stop();
+        _musePoll.Stop();
         _voiceTimer.Stop();
         _publicNewsTimer.Stop();
-        _transientRetryTimer.Stop();
         _recoveryConfirmTimer.Stop();
-        foreach (var w in _sessionWatchers) w.Dispose();
-        _sessionWatchers.Clear();
         _workBuddyCts?.Cancel();
         _workBuddyCts?.Dispose();
         _museCts?.Cancel();

@@ -8,7 +8,8 @@ public sealed record MuseSummary(
     string? TierName,
     bool IsActive,
     bool RequirePayment,
-    IReadOnlyList<MuseWindow> Windows
+    IReadOnlyList<MuseWindow> Windows,
+    string? ExtraTokens = null
 );
 
 public enum MuseStatusKind
@@ -103,12 +104,13 @@ public static class MuseParser
                 ? planEl.GetString()
                 : null;
             var tier = plan == "free" ? "Muse 免费版" : (string.IsNullOrWhiteSpace(plan) ? "Muse" : plan);
+            string? tokens = null;
             if (root.TryGetProperty("extra_tokens_remaining", out var extraEl) &&
-                extraEl.TryGetDouble(out var extra) && extra > 0)
-                tier += $" · 额外额度剩余 {extra / 100_000_000:0.####} 亿词元";
+                extraEl.TryGetDouble(out var extra) && double.IsFinite(extra) && extra >= 0)
+                tokens = extra >= 100_000_000 ? $"{extra / 100_000_000:0.####}亿 token" : $"{extra:N0} token";
 
             var remaining = Math.Clamp(100 - (int)Math.Round(used, MidpointRounding.AwayFromZero), 0, 100);
-            return new MuseSummary(tier, true, false, new[] { new MuseWindow("周", remaining, reset) });
+            return new MuseSummary(tier, true, false, new[] { new MuseWindow("周", remaining, reset) }, tokens);
         }
         catch
         {

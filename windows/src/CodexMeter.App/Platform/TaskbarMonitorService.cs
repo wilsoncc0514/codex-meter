@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Windows.Automation;
 using System.Windows.Threading;
 using CodexMeter.App.Interop;
 using CodexMeter.Core.Layout;
@@ -259,24 +258,24 @@ public sealed class TaskbarMonitorService : IDisposable
         var list = new List<HorizontalSpan>();
         try
         {
-            var root = AutomationElement.FromHandle(taskbarHwnd);
-            if (root is null) return list;
-
-            var condition = new OrCondition(
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
-
-            var elements = root.FindAll(TreeScope.Subtree, condition);
+            var client = NativeUia.Create();
+            var root = client.ElementFromHandle(taskbarHwnd);
+            var condition = client.Or(client.Condition(NativeUia.ControlType, NativeUia.Button),
+                client.Condition(NativeUia.ControlType, NativeUia.Edit));
+            var elements = root.FindAll(NativeUia.Descendants, condition);
+            int count = elements.Length();
             var trayLeftLimit = trayPx.Left > 0 ? trayPx.Left : taskbarPx.Right;
             var maxButtonWidthPx = Math.Min(320 * scale, taskbarPx.Width * 0.45);
 
-            foreach (AutomationElement el in elements)
+            for (int i = 0; i < count; i++)
             {
                 try
                 {
-                    var current = el.Current;
-                    if (current.ProcessId == _ownPid || current.IsOffscreen) continue;
-                    var rect = current.BoundingRectangle;
+                    var el = elements.At(i);
+                    if (el.Property(NativeUia.ProcessId) is int pid && pid == _ownPid ||
+                        el.Property(NativeUia.Offscreen) is true) continue;
+                    if (el.Property(NativeUia.Bounds) is not double[] { Length: 4 } bounds) continue;
+                    var rect = new System.Windows.Rect(bounds[0], bounds[1], bounds[2], bounds[3]);
                     if (rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0) continue;
                     if (rect.Width > maxButtonWidthPx) continue;
                     // Ignore items inside the system tray area itself (already represented by TrayRect).
