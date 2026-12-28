@@ -206,7 +206,7 @@ public sealed class CodexAppServerClient
 
         session.Request(1, "initialize", new
         {
-            clientInfo = new { name = "codex_meter", title = "Codex 额度", version = "0.4.6" },
+            clientInfo = new { name = "codex_meter", title = "Codex 额度", version = "0.6.0" },
             capabilities = new { }
         }, timeout);
 

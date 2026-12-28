@@ -418,7 +418,7 @@ public sealed class QuotaStore : INotifyPropertyChanged, IDisposable
         };
 
         var text = $"""
-            Codex 额度 0.5.0 (21) [Windows]
+            Codex 额度 0.6.0 (22) [Windows]
             Path: {exePath}
             Status: {Snapshot.DiagnosticText}
             Source: {Snapshot.SourceName}

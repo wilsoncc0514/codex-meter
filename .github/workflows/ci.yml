@@ -1,7 +1,7 @@
-name: macOS build and tests
+name: macOS and Windows builds
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -19,3 +19,27 @@ jobs:
           test -x 'build/Codex 额度.app/Contents/MacOS/CodexMeter'
           test -f 'build/Codex 额度.app/Contents/Resources/AppIcon.icns'
           codesign --verify --deep --strict 'build/Codex 额度.app'
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test and publish Windows x64
+        working-directory: windows
+        run: |
+          dotnet test tests/CodexMeter.Core.Tests -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/build.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-Item dist/win-x64/CodexMeter.exe
+          if ($exe.VersionInfo.FileVersion -ne ( [xml](Get-Content -Raw Directory.Build.props) ).Project.PropertyGroup.FileVersion) { throw "Version mismatch" }
+          Compress-Archive $exe.FullName dist/Codex-Quota-windows-x64.zip
+          Get-FileHash dist/Codex-Quota-windows-x64.zip | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: windows/dist/Codex-Quota-windows-x64.zip
+          if-no-files-found: error

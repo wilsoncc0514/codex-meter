@@ -126,7 +126,7 @@ public partial class StatusPanelWindow : Window
         Interval5Text.Text = $"{(_store.VoiceBroadcastIntervalMinutes == 5 ? "✓ " : "   ")}5 分钟";
         Interval10Text.Text = $"{(_store.VoiceBroadcastIntervalMinutes == 10 ? "✓ " : "   ")}10 分钟";
 
-        VersionPathText.Text = $"Codex 额度 0.4.6 (20)\n{Environment.ProcessPath ?? ""}";
+        VersionPathText.Text = $"Codex 额度 0.6.0 (22)\n{Environment.ProcessPath ?? ""}";
         if (!string.IsNullOrWhiteSpace(_store.SettingsMessage))
         {
             SettingsMessageText.Text = _store.SettingsMessage;
