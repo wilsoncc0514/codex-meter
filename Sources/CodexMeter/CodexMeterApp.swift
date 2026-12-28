@@ -1500,6 +1500,7 @@ final class QuotaStore: ObservableObject {
         case .ready: "ready"
         }
         let museDiagnostic: String = switch museStatus {
+        case .stale: "stale local usage"
         case .disconnected: "disconnected"
         case .connecting: "connecting"
         case .loading: "loading"

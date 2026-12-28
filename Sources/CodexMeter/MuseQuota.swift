@@ -14,9 +14,11 @@ struct MuseSummary: Equatable, Sendable {
     let isActive: Bool
     let requirePayment: Bool
     let windows: [MuseWindow]
+    var syncedAt: Date? = nil
 }
 
 enum MuseStatus: Equatable, Sendable {
+    case stale(Date?)
     case disconnected
     case connecting(userCode: String?, verificationURL: URL?)
     case loading
@@ -262,19 +264,29 @@ actor MuseQuotaService {
         let extra_used_percent: Double?
     }
 
-    static func parseLocalUsage(_ data: Data) -> MuseSummary? {
+    static func localStatus(_ data: Data, now: Date = Date()) -> MuseStatus {
         guard let usage = try? JSONDecoder().decode(LocalUsage.self, from: data),
               let used = usage.weekly_used_percent, used.isFinite, (0...100).contains(used) else {
-            return nil
+            return .stale(nil)
         }
         let formatter = ISO8601DateFormatter()
-        let reset = usage.weekly_resets_at.flatMap { formatter.date(from: $0) }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions.insert(.withFractionalSeconds)
+        func date(_ text: String) -> Date? {
+            formatter.date(from: text) ?? fractional.date(from: text)
+        }
+        let reset = usage.weekly_resets_at.flatMap(date)
+        guard let updated = usage.updated_at.flatMap(date),
+              (-300...7200).contains(now.timeIntervalSince(updated)),
+              usage.weekly_resets_at == nil || reset.map({ $0 > now }) == true else {
+            return .stale(usage.updated_at.flatMap(date))
+        }
         var tier = usage.plan == "free" ? "Muse 免费版" : (usage.plan ?? "Muse")
-        if let extra = usage.extra_tokens_remaining, extra > 0 {
+        if let extra = usage.extra_tokens_remaining, extra >= 0 {
             let yi = extra / 100_000_000
             tier += String(format: " · 额外额度剩余 %.4g 亿词元", yi)
         }
-        return MuseSummary(
+        return .ready(MuseSummary(
             tierName: tier,
             isActive: true,
             requirePayment: false,
@@ -282,17 +294,16 @@ actor MuseQuotaService {
                 label: "周",
                 remaining: max(0, min(100, 100 - Int(used.rounded()))),
                 resetsAt: reset
-            )]
-        )
+            )],
+            syncedAt: updated
+        ))
     }
 
     func fetch() async -> MuseStatus {
-        if let data = try? Data(contentsOf: Self.localUsageFileURL),
-           let summary = Self.parseLocalUsage(data) {
-            return .ready(summary)
-        }
+        let local = (try? Data(contentsOf: Self.localUsageFileURL)).map { Self.localStatus($0) }
+        if let local, case .ready = local { return local }
         do {
-            guard var credentials = try load() else { return .disconnected }
+            guard var credentials = try load() else { return local ?? .disconnected }
             if let expiry = credentials.expiresAt, expiry.timeIntervalSinceNow < 60 {
                 guard let refresh = credentials.refreshToken, !refresh.isEmpty else { throw Failure.expired }
                 let (refreshData, statusCode) = try await send(
@@ -393,7 +404,12 @@ struct MuseQuotaView: View {
                 Text("Muse").fontWeight(.semibold)
                 Spacer()
                 switch status {
-                case .disconnected:
+                case let .ready(summary) where summary.syncedAt != nil:
+                    if let date = summary.syncedAt {
+                        Text("文件同步 \(date.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                case .stale, .disconnected:
                     Button("输入 Token") {
                         showingTokenInput.toggle()
                     }
@@ -425,6 +441,12 @@ struct MuseQuotaView: View {
                 }
             }
             switch status {
+            case let .stale(date):
+                Text(date.map { "个人版数据已过期，上次同步 \($0.formatted(date: .abbreviated, time: .shortened))" }
+                     ?? "个人版同步文件无效，请检查用量和更新时间")
+                    .foregroundStyle(.orange)
+                Text("请更新 muse-usage.json。登录仅用于 Muse Code。")
+                    .font(.caption).foregroundStyle(.secondary)
             case .disconnected:
                 Text("网页授权或粘贴 Token 后查询 Muse Code 额度，凭据保存在钥匙串")
                     .foregroundStyle(.secondary)
@@ -466,6 +488,7 @@ struct MuseQuotaView: View {
                     .fixedSize(horizontal: false, vertical: true)
             case let .ready(summary):
                 VStack(alignment: .leading, spacing: 4) {
+                    if summary.syncedAt == nil { Text("Muse Code").font(.caption) }
                     if let tier = summary.tierName {
                         Text(tier)
                             .font(.system(size: 11))

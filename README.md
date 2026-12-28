@@ -4,20 +4,20 @@
 
 # Codex 额度 (Codex Meter)
 
-在 **macOS 菜单栏**查看 Codex 5 小时与周额度、Antigravity 模型额度和 WorkBuddy 个人积分（试验功能）。
+在 **macOS 菜单栏或 Windows 11 任务栏**查看 Codex 5 小时与周额度、Antigravity 模型额度、Muse 用量和 WorkBuddy 个人积分（试验功能）。
 
-[下载 macOS 通用版及校验文件](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.5.0) · [更新记录](CHANGELOG.md)
+[下载 macOS 通用版、Windows x64 版及校验文件](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.6.0) · [更新记录](CHANGELOG.md)
 
 [![macOS](https://img.shields.io/badge/macOS-14%2B-blue)](#系统要求)
-[![Windows](https://img.shields.io/badge/Windows-pending%20testing-grey)](#windows-11-桌面端)
+[![Windows](https://img.shields.io/badge/Windows-11%20x64-blue)](#windows-11-桌面端)
 [![Swift](https://img.shields.io/badge/Swift-6.0-orange)](Package.swift)
 [![.NET](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4)](windows/CodexMeter.sln)
-[![Version](https://img.shields.io/badge/macOS-0.5.0%20build%2021-17a673)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.6.0%20build%2022-17a673)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 </div>
 
-> **Windows 版待实机验证。** 当前仅提供开发源码。Windows 相关更新和安装包发布将在 Windows 实机测试通过后进行，暂不承诺系统兼容性或与 macOS 功能一致。
+> Windows 11 已完成基础实机验证。[测试记录与待验证项](docs/windows-muse-refresh-tests.md)
 
 这是由 [wilsoncc0514](https://github.com/wilsoncc0514) 维护的 **Codex 额度** 仓库。它通过官方 Codex 桌面端内置的 `codex app-server` 实时查询当前额度，并在菜单栏直接显示最核心的状态：
 
@@ -31,7 +31,7 @@
 
 ## 目录
 
-- [近期更新](#050-更新)
+- [近期更新](#060-更新)
 - [界面预览](#界面预览)
 - [核心功能](#它能做什么)
 - [Windows 11 桌面端](#windows-11-桌面端)
@@ -44,6 +44,14 @@
 - [许可证与致谢](#许可证)
 
 ---
+
+## 0.6.0 更新
+
+- macOS 14 及以上提供 Apple Silicon 和 Intel 通用包，Windows 11 x64 提供自包含单文件压缩包。
+- Windows 任务栏显示 5 小时额度，刷新后轮播周额度。Codex 实时查询失败时提示错误，停止用会话日志或缓存替代。
+- [Muse 个人版](docs/muse-usage.md)在 macOS 读取本地同步文件，显示同步时间。超过两小时或已跨过重置时间的快照不再显示余额。Muse Code 单独标注。
+- Windows 支持读取 Muse 设置页，最小化后台自动取数为试验功能，[连续三轮实机验证](docs/windows-muse-refresh-tests.md)尚未完成。
+- GitHub Actions 增加 Windows 核心测试和 x64 打包。
 
 ## 0.5.0 更新
 
@@ -86,7 +94,7 @@ macOS 通用版支持 Apple Silicon 和 Intel。以下包含 0.4.6 开发期间�
 
 ## Windows 11 桌面端
 
-> **Windows 版待实机验证。** 当前仅提供开发源码。Windows 相关更新和安装包发布将在 Windows 实机测试通过后进行，暂不承诺系统兼容性或与 macOS 功能一致。
+从 [v0.6.0 发布页](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.6.0) 下载名称含 `windows-x64` 的 ZIP，解压到固定目录，双击 `CodexMeter.exe`。该文件自带 .NET 运行时，未做代码签名。更新前请先从托盘退出旧版。
 
 [查看 Windows 工程和测试说明](windows/README.md)
 
@@ -94,7 +102,7 @@ macOS 通用版支持 Apple Silicon 和 Intel。以下包含 0.4.6 开发期间�
 
 ### macOS 版
 
-从 [v0.5.0 发布页](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.5.0) 下载通用 ZIP，解压后将「Codex 额度.app」拖入「应用程序」。此包采用本地临时签名，未经 Apple 公证，macOS 可能阻止首次启动。也可以按下方步骤从源码构建。
+从 [v0.6.0 发布页](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.6.0) 下载通用 ZIP，解压后将「Codex 额度.app」拖入「应用程序」。此包采用本地临时签名，未经 Apple 公证，macOS 可能阻止首次启动。也可以按下方步骤从源码构建。
 
 #### 从源码构建
 
@@ -142,10 +150,10 @@ macOS 通用版支持 Apple Silicon 和 Intel。以下包含 0.4.6 开发期间�
 - **实时查询**：只启动官方桌面端内置 CLI 执行 `codex app-server`，依次调用 `initialize`、`initialized`、`account/read` 和 `account/rateLimits/read`，优先选取 `limit_id == "codex"` 的聚合桶，并读取 `rateLimitResetCredits`。
   - **macOS**：仅校验并检查 `/Applications/Codex.app`、`~/Applications/Codex.app`、旧版 `ChatGPT.app` 及对应 Bundle ID 注册路径，不搜索 `PATH`、Homebrew、`MacPorts` 或 `CODEX_CLI_PATH`。
   - **Windows**：仅检查官方桌面端或微软商店包目录（`%LOCALAPPDATA%\Programs\Codex`、`%ProgramFiles%\Codex`、`%ProgramFiles%\OpenAI\Codex`、`%ProgramFiles%\ChatGPT` 及 `WindowsApps\OpenAI.Codex_*` 等）。
-- **降级回退**：实时查询失败后，扫描本机会话目录末尾最多 40 个 `.jsonl` 文件（每文件最多读取末尾 512 KiB），只解析 `payload.rate_limits` 且 `limit_id == "codex"` 的记录（同窗口取最高 `used_percent` 规避瞬时 `0%`）；日志不可用时回退至本机缓存。
+- **macOS 降级回退**：实时查询失败后，扫描本机会话目录末尾最多 40 个 `.jsonl` 文件（每文件最多读取末尾 512 KiB），只解析 `payload.rate_limits` 且 `limit_id == "codex"` 的记录（同窗口取最高 `used_percent` 规避瞬时 `0%`）；日志不可用时回退至本机缓存。
   - macOS：`~/.codex/sessions`、`~/.codex/archived_sessions`
-  - Windows：`%USERPROFILE%\.codex\sessions`、`%USERPROFILE%\.codex\archived_sessions`（支持 `CODEX_HOME`）
-- **超时与重试**：对连接关闭和分阶段超时会先清理旧子进程并重试一次；仍失败时在 10 秒后自动触发一次快速重试，诊断信息会标明具体卡住的协议阶段。
+  - Windows 实时查询失败时显示不可用，可手动重试。
+- **macOS 超时与重试**：对连接关闭和分阶段超时会先清理旧子进程并重试一次；仍失败时在 10 秒后自动触发一次快速重试，诊断信息会标明具体卡住的协议阶段。
 
 ### 2. Antigravity 本地额度
 
@@ -217,7 +225,7 @@ macOS 通用版支持 Apple Silicon 和 Intel。以下包含 0.4.6 开发期间�
 - 实时查询需安装并登录官方 Codex.app（或兼容的 ChatGPT.app）
 
 ### Windows
-- Windows 11 和 Windows 10 均待实机验证
+- Windows 11 x64。Windows 10 和原生 ARM64 未验证。
 - 编译源码需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)；使用 `build.ps1` 打出的单文件 `CodexMeter.exe` 为自包含产物，可在未安装 .NET 运行时的目标机器运行
 
 ## 常见问题
@@ -253,6 +261,8 @@ macOS 通用版支持 Apple Silicon 和 Intel。以下包含 0.4.6 开发期间�
 - Antigravity 连接令牌仅在内存用于本机 `127.0.0.1` 请求，不保存、不写入诊断信息。
 - WorkBuddy 为可选功能，仅在用户主动点击「连接」后保存独立凭据于系统安全存储（macOS 钥匙串 / Windows DPAPI），点击「断开」即删除。
 
+- Muse 个人版文件和 Windows 本机日志可能包含用量，请勿公开上传。Muse Code 登录凭据与个人版同步文件分开管理。
+
 ## 许可证
 
 [MIT](LICENSE)
@@ -261,7 +271,7 @@ macOS 通用版支持 Apple Silicon 和 Intel。以下包含 0.4.6 开发期间�
 
 本项目最初基于 [HappyChenchen/codex-meter](https://github.com/HappyChenchen/codex-meter) 的 [`v0.1.0` / `b49a16f`](https://github.com/HappyChenchen/codex-meter/commit/b49a16f66c8d1e88aa99bcf2fef185f55989670b) 演进，继续遵循 MIT License。感谢原作者提供初始实现。
 
-当前的“Codex 额度”版本由 [wilsoncc0514](https://github.com/wilsoncc0514) 独立维护，后续新增了Windows 开发工程、本地 App Server 实时查询、重置卡展示、Antigravity 与 WorkBuddy 额度监控、恢复通知及发布脚本。仓库独立维护不代表原作者或 OpenAI 对当前版本提供背书。
+当前的“Codex 额度”版本由 [wilsoncc0514](https://github.com/wilsoncc0514) 独立维护，后续新增了 Windows 桌面端、本地 App Server 实时查询、重置卡展示、Antigravity 与 WorkBuddy 额度监控、恢复通知及发布脚本。仓库独立维护不代表原作者或 OpenAI 对当前版本提供背书。
 
 ### 参考项目与声明
 

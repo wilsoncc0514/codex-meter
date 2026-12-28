@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0] - 2026-12-28 · build 22
+
+- macOS 14 及以上提供 Apple Silicon 和 Intel 通用包，Windows 11 x64 提供自包含单文件压缩包。
+- Windows 任务栏显示 5 小时额度，刷新后轮播周额度。Codex 实时查询失败时提示错误，停止用会话日志或缓存替代。
+- [Muse 个人版](docs/muse-usage.md)在 macOS 读取本地同步文件，显示同步时间。超过两小时或已跨过重置时间的快照不再显示余额。Muse Code 单独标注。
+- Windows 支持读取 Muse 设置页，最小化后台自动取数为试验功能，[连续三轮实机验证](docs/windows-muse-refresh-tests.md)尚未完成。
+- GitHub Actions 增加 Windows 核心测试和 x64 打包。
+
 ## [0.5.0] - macOS · build 21
 
 - 发布 Apple Silicon 与 Intel 通用包，包含下列 0.4.6 开发版的 macOS 改动。WorkBuddy 个人积分仍为试验功能。

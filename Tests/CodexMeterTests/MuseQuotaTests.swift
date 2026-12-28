@@ -29,7 +29,18 @@ import Testing
 
     @Test func parsesLocalUsageFileFromMuseAgent() throws {
         let json = #"{"updated_at":"2026-12-25T10:30:00+08:00","plan":"free","weekly_used_percent":70,"weekly_resets_at":"2026-12-31T10:45:00+08:00","extra_tokens_remaining":1000000000,"extra_used_percent":0}"#
-        let summary = try #require(MuseQuotaService.parseLocalUsage(Data(json.utf8)))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-25T10:30:00+08:00"))
+        let data = Data(json.utf8)
+        guard case let .ready(summary) = MuseQuotaService.localStatus(data, now: now) else {
+            Issue.record("Expected fresh personal usage")
+            return
+        }
+        #expect(summary.syncedAt == now)
+        #expect(MuseQuotaService.localStatus(data, now: now.addingTimeInterval(7201)) == .stale(now))
+        #expect(MuseQuotaService.localStatus(data, now: now.addingTimeInterval(-301)) == .stale(now))
+        let reset = json.replacingOccurrences(of: "12-31", with: "12-25")
+        #expect(MuseQuotaService.localStatus(Data(reset.utf8), now: now.addingTimeInterval(901)) == .stale(now))
+        #expect(MuseQuotaService.localStatus(Data(#"{"weekly_used_percent":50}"#.utf8), now: now) == .stale(nil))
         #expect(summary.isActive == true)
         #expect(summary.windows.count == 1)
         #expect(summary.windows[0].label == "周")

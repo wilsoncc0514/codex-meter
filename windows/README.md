@@ -1,10 +1,12 @@
 # Codex 额度 (Windows 11 / .NET 8 WPF)
 
-> **Windows 版待实机验证。** 当前仅提供开发源码。Windows 相关更新和安装包发布将在 Windows 实机测试通过后进行，暂不承诺系统兼容性或与 macOS 功能一致。
+从 [v0.6.0 发布页](https://github.com/wilsoncc0514/codex-meter/releases/tag/v0.6.0) 下载名称含 `windows-x64` 的 ZIP，解压到固定目录，双击 `CodexMeter.exe`。该文件自带 .NET 运行时，未做代码签名。更新前请先从托盘退出旧版。
+
+Windows 11 x64 已完成基础实机验证。详见[测试记录](../docs/windows-muse-refresh-tests.md)。
 
 本开发工程面向 Windows 11，基于 **.NET 8 WPF + Win32 / UI Automation + DWM** 构建。
 
-## 设计目标（待验证）
+## 功能与限制
 
 - **桌面下方任务栏、时钟附近悬浮胶囊**：
   - 采用 `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST` 透明置顶悬浮窗，不抢夺输入焦点，不出现在 `Alt+Tab` 列表。
@@ -14,7 +16,8 @@
 - **其他软件全屏时自动隐藏**：
   - 通过 `SetWinEventHook`（前台切换、窗口位置变更、窗口创建/销毁）与 `500ms` 定时兜底，结合 `SHQueryUserNotificationState`、前景窗口覆盖显示器边界检测（支持游戏、全屏视频与浏览器 F11 无边框全屏）以及任务栏自动隐藏检测；进入全屏立即隐藏胶囊与面板，退出全屏后恢复。
 - **完整业务功能与原生适配**：
-  - **Codex 实时额度 + 降级缓存**：定位官方 Codex / ChatGPT 桌面端（支持 `%LOCALAPPDATA%\Programs\Codex`、`%ProgramFiles%\Codex`、`OpenAI.Codex_*` MSIX 等）内置 `codex.exe app-server`；不可用时回退 `%USERPROFILE%\.codex\sessions` / `archived_sessions` 日志与 `%LOCALAPPDATA%\CodexMeter\state.json` 缓存。
+  - **Codex 实时额度**：定位官方 Codex / ChatGPT 桌面端（支持 `%LOCALAPPDATA%\Programs\Codex`、`%ProgramFiles%\Codex`、`OpenAI.Codex_*` MSIX 等）内置 `codex.exe app-server`。查询失败时显示错误，不使用会话日志或缓存填充。
+  - **[Muse 个人版](../docs/muse-usage.md)** 优先读取简体中文设置页，文件同步作备用。后台自动打开设置仅限最小化且非前台的窗口，连续三轮实机取数待验证。手动刷新可能打开设置。
   - **使用限额重置卡**：展示可用次数与可滚动到期明细。
   - **Antigravity 本地额度**：扫描 `%USERPROFILE%\.gemini\antigravity\daemon\*.json`（按修改时间优先探测存活进程），优先调用 `RetrieveUserQuotaSummary`（`5 小时` 在上、`周` 在下，兼容 proto3 零值省略与顶层 `groups`），回退 `GetUserStatus` 时标注降级角标，并带 60 秒节流与瞬时失败缓存保留。
   - **WorkBuddy 积分（试验功能）**：通过系统默认浏览器完成登录，凭据使用 Windows DPAPI（`CryptProtectData`，`CurrentUser` 作用域）加密保存于 `%LOCALAPPDATA%\CodexMeter\workbuddy.dat`。
