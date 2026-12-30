@@ -6,11 +6,15 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: macos-15
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build and test
         run: swift test
       - name: Assemble and verify app
@@ -22,9 +26,10 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 8.0.x
       - name: Test and publish Windows x64
@@ -38,7 +43,7 @@ jobs:
           if ($exe.VersionInfo.FileVersion -ne ( [xml](Get-Content -Raw Directory.Build.props) ).Project.PropertyGroup.FileVersion) { throw "Version mismatch" }
           Compress-Archive $exe.FullName dist/Codex-Quota-windows-x64.zip
           Get-FileHash dist/Codex-Quota-windows-x64.zip | Format-List
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-x64
           path: windows/dist/Codex-Quota-windows-x64.zip
